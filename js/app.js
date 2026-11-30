@@ -365,13 +365,17 @@ const PT_TABS = ["hist", "dash"];
 function renderPTabs() {
   const on = PT_TABS.includes(tab) && membersSorted().length > 1;
   $("#pTabs").hidden = !on; $("#roBanner").hidden = isMe() || on;
-  if (PT_TABS.includes(tab)) { const nm = S.p?.pseudo || "?", t = TITLES[tab]; $("#pageTitle").textContent = isMe() ? t[0] : tab === "hist" ? `Crafts de ${nm}` : `Résultats de ${nm}`; $("#pageSub").textContent = isMe() ? t[1] : `Profil de ${nm}, en lecture seule`; }
+  const grpOn = tab === "hist" && histGrp;
+  if (grpOn) { $("#pageTitle").textContent = "Crafts du groupe"; $("#pageSub").textContent = "Qui vend quoi, et pour combien"; $("#roBanner").hidden = true; }
+  else if (PT_TABS.includes(tab)) { const nm = S.p?.pseudo || "?", t = TITLES[tab]; $("#pageTitle").textContent = isMe() ? t[0] : tab === "hist" ? `Crafts de ${nm}` : `Résultats de ${nm}`; $("#pageSub").textContent = isMe() ? t[1] : `Profil de ${nm}, en lecture seule`; }
   if (!on) return;
   const L = membersSorted().sort(([a], [b]) => (b === ME) - (a === ME));
   $("#pTabs").innerHTML = L.map(([uid, m]) => { const lock = isHidden(uid);
-    return `<button type="button" role="tab" class="ptab${lock ? " locked" : ""}" data-pview="${uid}" aria-selected="${uid === VIEW}" ${lock ? `title="${esc(m.p.pseudo)} a rendu son profil privé"` : ""}><span class="avatar sm" style="background:${colorOf(uid)}">${esc(initials(m.p.pseudo))}</span>${uid === ME ? "Moi" : esc(m.p.pseudo)}${lock ? " · privé" : ""}</button>`; }).join("");
+    return `<button type="button" role="tab" class="ptab${lock ? " locked" : ""}" data-pview="${uid}" aria-selected="${!grpOn && uid === VIEW}" ${lock ? `title="${esc(m.p.pseudo)} a rendu son profil privé"` : ""}><span class="avatar sm" style="background:${colorOf(uid)}">${esc(initials(m.p.pseudo))}</span>${uid === ME ? "Moi" : esc(m.p.pseudo)}${lock ? " · privé" : ""}</button>`; }).join("") + (tab === "hist" ? `<button type="button" role="tab" class="ptab" data-pview="__grp" aria-selected="${grpOn}"><span class="avatar sm grp-av">${membersSorted().length}</span>Tout le groupe</button>` : "");
 }
-$("#pTabs").addEventListener("click", e => { const b = e.target.closest("[data-pview]"); if (!b) return; if (isHidden(b.dataset.pview)) { toast("Ce profil est privé"); return; } setView(b.dataset.pview); });
+$("#pTabs").addEventListener("click", e => { const b = e.target.closest("[data-pview]"); if (!b) return;
+  if (b.dataset.pview === "__grp") { histGrp = true; lsSet("histGrp", "1"); setView(ME); return; }
+  histGrp = false; lsSet("histGrp", "0"); if (isHidden(b.dataset.pview)) { toast("Ce profil est privé"); return; } setView(b.dataset.pview); });
 const TITLES = {
   calc: ["Calculer un craft", "L'item → les prix en HDV → combien j'en crafte et ce que je gagne"],
   hist: ["Mes crafts", "Tout ce que tu as crafté, avec la date"],
@@ -755,56 +759,50 @@ function calcState() {
 // liste de tout ce que j'ai crafté (séries obtenues en craftant), la plus récente en haut
 let calcHistF = lsGet("calcHistF") || "all";
 const jrWhen = e => e.ts ? new Date(e.ts) : pD(e.achat);
-// crafts et séries pas encore vendus des autres membres (profils visibles)
-function renderGroupOpen() {
-  const rows = [];
-  for (const [uid, m] of membersSorted()) { if (uid === ME || isHidden(uid)) continue; for (const e of m.journal || []) if (!isDone(e)) rows.push({ uid, m, e }); }
-  rows.sort((a, b) => (jrWhen(b.e)?.getTime() || 0) - (jrWhen(a.e)?.getTime() || 0));
-  const n = membersSorted().filter(([u]) => u !== ME).length;
-  $("#gOpenSub").textContent = rows.length ? `${fmt(rows.length)} en cours` : "";
-  $("#gOpen").innerHTML = rows.length ? rows.map(({ uid, m, e }) => { const d = jrWhen(e), st = seriesStep(e); return `<tr>
-    <td class="l"><button type="button" class="gmem" data-gview="${uid}"><span class="avatar sm" style="background:${colorOf(uid)}">${esc(initials(m.p.pseudo))}</span>${esc(m.p.pseudo)}</button></td>
-    <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "–"}</td>
-    <td class="l"><b>${esc(e.nom || ITEMS.get(e.item)?.n || "?")}</b>${(e.src || "craft") !== "craft" || (e.dest && e.dest !== "revente") ? `<small class="note" style="display:block">${stratTxt(stratOf(e.src, e.dest))}</small>` : ""}</td>
-    <td class="m">${fmt(+e.qte || 0)}</td>
-    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc">+ ${fmt(+e.fm)} runes</small>` : ""}${+e.frais > 0 ? `<small class="taxc" title="Taxe HDV payée à la mise en vente : comptée dans le bénéfice">+ ${fmt(+e.frais)} taxe HDV</small>` : ""}</td>
-    <td class="l"><span class="status ${st[0]}">${st[1]}</span>${+e.lv > 0 ? `<small class="note" style="display:block">${fmt(+e.lv)} en HDV</small>` : ""}</td></tr>`; }).join("")
-    : `<tr><td class="l note" colspan="6">${n ? "Personne d'autre n'a de craft en cours (ou leurs profils sont privés)." : "Tu es seul dans le groupe pour l'instant."}</td></tr>`;
-}
-document.addEventListener("click", e => { const b = e.target.closest("[data-gview]"); if (b) { setView(b.dataset.gview); setTab("hist"); window.scrollTo({ top: 0 }); } });
+document.addEventListener("click", e => { const b = e.target.closest("[data-gview]"); if (b) { histGrp = false; lsSet("histGrp", "0"); setView(b.dataset.gview); setTab("hist"); window.scrollTo({ top: 0 }); } });
 // bénéfice d'une série : réel si tout est vendu, sinon estimé (prix en HDV, ou prix de vente du calculateur, ou runes à vendre)
-function benOf(e) {
+function benOf(e, M = S) {
   const c = coutT(e), enc = +e.encaisse || 0;
   if (isDone(e)) return { v: enc - c, real: true };
   if (stratOf(e.src, e.dest).dest === "revente") {
     if (+e.lv > 0) return { v: enc + (+e.lv) - c, real: false, why: "si ce qui est en HDV part à ce prix" };
-    const pv = +S.suivi.find(x => x.id === e.item)?.pv || 0, rem = Math.max(0, (+e.qte || 1) - vendusQ(e));
+    const pv = +M.suivi.find(x => x.id === e.item)?.pv || 0, rem = Math.max(0, (+e.qte || 1) - vendusQ(e));
     if (pv) return { v: enc + rem * pv * (1 - taxe()) - c, real: false, why: "au prix de vente du calculateur, taxe déduite" };
     return null;
   }
-  const lt = latent(e); return lt != null ? { v: enc + lt - c, real: false, why: "valeur estimée des runes" } : null;
+  const lt = latent(e, M); return lt != null ? { v: enc + lt - c, real: false, why: "valeur estimée des runes" } : null;
 }
 const benCell = b => !b ? `<td class="m note">–</td>` : `<td class="m ben ${b.v < 0 ? "neg" : b.v > 0 ? "pos" : ""}${b.real ? "" : " est"}" title="${b.real ? "Bénéfice réel : encaissé moins tout ce que ça a coûté" : "Estimé " + b.why}">${b.real ? "" : "≈ "}${b.v > 0 ? "+" : ""}${fmt(Math.round(b.v))}${b.real ? "" : "<small>estimé</small>"}</td>`;
+// Mes crafts : qui vend quoi et pour combien. Vue d'un profil, ou de tout le groupe mélangé.
+let histGrp = lsGet("histGrp") === "1";
+const priceCell = e => { const enc = +e.encaisse || 0, lv = +e.lv || 0;
+  if (isDone(e)) return `<td class="m"><b>${fmt(enc)}</b><small class="note" style="display:block">vendu</small></td>`;
+  return `<td class="m">${lv ? `${fmt(lv)}<small class="note" style="display:block">en HDV</small>` : "–"}${enc ? `<small class="note" style="display:block">${fmt(enc)} déjà encaissés</small>` : ""}</td>`; };
 function renderCalcHist() {
-  renderGroupOpen();
-  $("#gOpenP").hidden = !isMe();
-  $("#cHistT").textContent = isMe() ? "Mes crafts" : `Crafts de ${S.p?.pseudo || "?"}`;
-  const me = isMe(), all = S.journal.slice().sort((a, b) => (jrWhen(b)?.getTime() || 0) - (jrWhen(a)?.getTime() || 0));
-  const moi = e => e.moi !== false, nMoi = all.filter(moi).length;
-  const L = calcHistF === "moi" ? all.filter(moi) : calcHistF === "autre" ? all.filter(e => !moi(e)) : calcHistF === "open" ? all.filter(e => !isDone(e)) : all;
-  const benR = all.filter(isDone).reduce((a, e) => a + (+e.encaisse || 0) - coutT(e), 0);
-  $("#cHistSub").textContent = all.length ? `Bénéfice réel : ${benR > 0 ? "+" : ""}${fmt(benR)} · ` + ( `${fmt(all.length)} craft${all.length > 1 ? "s" : ""} · ${fmt(nMoi)} par moi · ${fmt(all.length - nMoi)} pas par moi`) : "";
+  if (calcHistF === "moi" || calcHistF === "autre") calcHistF = "all";
+  const grp = histGrp, me = !grp && isMe();
+  const src = grp ? membersSorted().filter(([u]) => !isHidden(u)).flatMap(([uid, m]) => (m.journal || []).map(e => ({ e, uid, m }))) : S.journal.map(e => ({ e, uid: VIEW, m: S }));
+  const all = src.sort((a, b) => (jrWhen(b.e)?.getTime() || 0) - (jrWhen(a.e)?.getTime() || 0));
+  const L = calcHistF === "open" ? all.filter(x => !isDone(x.e)) : calcHistF === "done" ? all.filter(x => isDone(x.e)) : all;
+  $("#cHistT").textContent = grp ? "Crafts du groupe" : isMe() ? "Mes crafts" : `Crafts de ${S.p?.pseudo || "?"}`;
+  const benR = list => list.filter(x => isDone(x.e)).reduce((a, x) => a + (+x.e.encaisse || 0) - coutT(x.e), 0), sg = v => (v > 0 ? "+" : "") + fmt(v);
+  $("#cHistSub").textContent = !all.length ? "" : grp
+    ? "Bénéfice réel · " + membersSorted().filter(([u]) => !isHidden(u)).map(([u, m]) => `${m.p.pseudo} ${sg(benR(all.filter(x => x.uid === u)))}`).join(" · ")
+    : `Bénéfice réel : ${sg(benR(all))} · ${fmt(all.length)} série${all.length > 1 ? "s" : ""} · ${fmt(all.filter(x => !isDone(x.e)).length)} en cours`;
   document.querySelectorAll("[data-chf]").forEach(b => b.classList.toggle("on", b.dataset.chf === calcHistF));
-  $("#cHist").innerHTML = L.length ? L.map(e => { const d = jrWhen(e); return `<tr>
-    <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) + (e.ts ? " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") : "–"}</td>
+  $("#cHistHead").innerHTML = `<tr>${grp ? '<th class="l">Qui</th>' : ""}<th class="l">Date</th><th class="l">Item</th><th>Qté</th><th>Coût</th><th>Prix de vente</th><th>Bénéfice</th><th class="l">Où ça en est</th>${me ? '<th><span class="sr-only">Supprimer</span></th>' : ""}</tr>`;
+  const nc = 7 + (grp ? 1 : 0) + (me ? 1 : 0);
+  $("#cHist").innerHTML = L.length ? L.map(({ e, uid, m }) => { const d = jrWhen(e); return `<tr>
+    ${grp ? `<td class="l"><button type="button" class="gmem" data-gview="${uid}" title="Voir les crafts de ${esc(m.p.pseudo)}"><span class="avatar sm" style="background:${colorOf(uid)}">${esc(initials(m.p.pseudo))}</span>${uid === ME ? "Moi" : esc(m.p.pseudo)}</button></td>` : ""}
+    <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: grp ? undefined : "numeric" }) + (e.ts ? " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") : "–"}</td>
     <td class="l"><b>${esc(e.nom || ITEMS.get(e.item)?.n || "?")}</b>${(e.src || "craft") !== "craft" || (e.dest && e.dest !== "revente") ? `<small class="note" style="display:block">${stratTxt(stratOf(e.src, e.dest))}</small>` : ""}</td>
     <td class="m">${fmt(+e.qte || 0)}</td>
-    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc" title="Runes ajoutées sur l'item (forgemagie)">+ ${fmt(+e.fm)} runes</small>` : ""}${+e.frais > 0 ? `<small class="taxc" title="Taxe HDV payée à la mise en vente : comptée dans le bénéfice">+ ${fmt(+e.frais)} taxe HDV</small>` : ""}${fmOpen.has(e._id) ? `<span class="fmedit"><input class="num" data-fmin="${e._id}" type="text" inputmode="decimal" placeholder="ex. 1,2m" value="${+e.fm > 0 ? lotFmt(+e.fm) : ""}" aria-label="Coût total des runes ajoutées"><button type="button" class="quick fmq" data-fmok="${e._id}">OK</button></span>` : ""}</td>
-    ${benCell(benOf(e))}
-    <td class="l"><label class="chk"><input type="checkbox" data-moi="${e._id}" ${moi(e) ? "checked" : ""} ${me ? "" : "disabled"} aria-label="Crafté par moi : ${esc(e.nom || "")}"><span>${moi(e) ? "oui" : "non"}</span></label></td>
-    <td class="l hsell"><span class="status ${seriesStep(e)[0]}">${seriesStep(e)[1]}</span>${me && !isDone(e) && !fmOpen.has(e._id) ? `<button type="button" class="quick fmq" data-fm="${e._id}" title="Runes ajoutées sur l'item avant la vente : leur coût s'ajoute au coût du craft">${+e.fm > 0 ? "Runes…" : "+ Runes"}</button>` : ""}${me ? seriesActs(e, "data-quick") : ""}${isDone(e) && +e.encaisse ? `<small class="note">${fmt(+e.encaisse)} encaissés</small>` : ""}</td>
-    <td>${me ? `<button type="button" class="delx" data-hdel="${e._id}" title="Supprimer cette ligne (en cas d'erreur)" aria-label="Supprimer ${esc(e.nom || "")}">×</button>` : ""}</td></tr>`; }).join("")
-    : `<tr><td class="l note" colspan="8">${all.length ? "Aucun craft avec ce filtre." : "Rien pour l'instant : chaque craft lancé avec « C'est parti » apparaîtra ici."}</td></tr>`;
+    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc" title="Runes ajoutées sur l'item (forgemagie)">+ ${fmt(+e.fm)} runes</small>` : ""}${+e.frais > 0 ? `<small class="taxc" title="Taxe HDV payée à la mise en vente : comptée dans le bénéfice">+ ${fmt(+e.frais)} taxe HDV</small>` : ""}${me && fmOpen.has(e._id) ? `<span class="fmedit"><input class="num" data-fmin="${e._id}" type="text" inputmode="decimal" placeholder="ex. 1,2m" value="${+e.fm > 0 ? lotFmt(+e.fm) : ""}" aria-label="Coût total des runes ajoutées"><button type="button" class="quick fmq" data-fmok="${e._id}">OK</button></span>` : ""}</td>
+    ${priceCell(e)}
+    ${benCell(benOf(e, m))}
+    <td class="l hsell"><span class="status ${seriesStep(e)[0]}">${seriesStep(e)[1]}</span>${me && !isDone(e) && !fmOpen.has(e._id) ? `<button type="button" class="quick fmq" data-fm="${e._id}" title="Runes ajoutées sur l'item avant la vente : leur coût s'ajoute au coût du craft">${+e.fm > 0 ? "Runes…" : "+ Runes"}</button>` : ""}${me ? seriesActs(e, "data-quick") : ""}</td>
+    ${me ? `<td><button type="button" class="delx" data-hdel="${e._id}" title="Supprimer cette ligne (en cas d'erreur)" aria-label="Supprimer ${esc(e.nom || "")}">×</button></td>` : ""}</tr>`; }).join("")
+    : `<tr><td class="l note" colspan="${nc}">${all.length ? "Rien avec ce filtre." : "Rien pour l'instant : chaque craft lancé avec « C'est parti » apparaîtra ici."}</td></tr>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-chf]"); if (!b) return; calcHistF = b.dataset.chf; lsSet("calcHistF", calcHistF); renderCalcHist(); });
 $("#cHist").addEventListener("click", e => {
@@ -838,8 +836,7 @@ document.addEventListener("change", e => {
   const e0 = S.journal.find(j => j._id === t.dataset.moi); if (e0) e0.moi = t.checked;
   Store.updJr(t.dataset.moi, { moi: t.checked }); renderCalcHist();
 });
-$("#cMoi").checked = lsGet("calcMoi") !== "0";
-$("#cMoi").addEventListener("change", e => lsSet("calcMoi", e.target.checked ? "1" : "0"));
+
 function renderCalc() {
   renderRemind();
   const me = isMe(), x = calcState(), bud = +lsGet("budget") || 0;
@@ -928,7 +925,7 @@ $("#cFmAdd").addEventListener("click", () => { calcFmShow = true; $("#cFmW").hid
 $("#cGo").addEventListener("click", () => {
   const x = calcState(); if (!x || x.miss || !x.pv || !isMe()) return; const q = Math.max(1, Math.round(+$("#cQ").value || 1));
   if (!S.suivi.some(s => s.id === calcId)) { S.suivi.push({ id: calcId, brk: 0, pv: x.pv, mv: today() }); Store.saveSuivi(); }
-  Store.addJr({ item: calcId, nom: x.it.n, qte: q, cout: Math.round(x.cost * q), ...(x.fm ? { fm: Math.round(x.fm * q) } : {}), achat: today(), brisage: "", runes: 0, vente: "", encaisse: 0, src: "craft", dest: "revente", ts: new Date().toISOString(), moi: $("#cMoi").checked });
+  Store.addJr({ item: calcId, nom: x.it.n, qte: q, cout: Math.round(x.cost * q), ...(x.fm ? { fm: Math.round(x.fm * q) } : {}), achat: today(), brisage: "", runes: 0, vente: "", encaisse: 0, src: "craft", dest: "revente", ts: new Date().toISOString() });
   toast(`${q} × ${x.it.n} lancé${q > 1 ? "s" : ""} : à suivre dans « Mes crafts »`);
 });
 
