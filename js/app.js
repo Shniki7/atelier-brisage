@@ -262,7 +262,7 @@ function subscribeMember(uid) {
     let items = (snap.data() || {}).items || [];
     // reprise d'un panier gardé dans le navigateur (ancienne version)
     if (!snap.exists) { try { const old = JSON.parse(lsGet("cart-" + ME) || "[]"); if (old.length) { items = old; base.collection("data").doc("panier").set({ items }).catch(fail); } } catch (e) { } }
-    lsSet("cart-" + ME, ""); m.cart = items.map(x => ({ ...x })); if (tab === "home" && D && VIEW) renderHome();
+    lsSet("cart-" + ME, ""); m.cart = items.map(x => ({ ...x })); if (tab === "home" && D && VIEW) renderHome(); if (D && VIEW && $("#cPrevN")) { $("#cPrevN").textContent = items.length; if (tab === "prev") renderPrev(); }
   }, onErr));
   subPrivate(uid);
 }
@@ -379,6 +379,7 @@ $("#pTabs").addEventListener("click", e => { const b = e.target.closest("[data-p
 const TITLES = {
   calc: ["Calculer un craft", "L'item → les prix en HDV → combien j'en crafte et ce que je gagne"],
   hist: ["Mes crafts", "Tout ce que tu as crafté, avec la date"],
+  prev: ["Prévision", "Plusieurs items à crafter → toutes les ressources à acheter"],
   home: ["Mes kamas", "Ce que j'engage, où je le place, ce que je gagne"],
   dash: ["Résultats", "Ce que tu as vraiment gagné : par jour, semaine, mois, année"],
   grp: ["Le groupe", "Bilans et classement des membres"],
@@ -395,7 +396,7 @@ function setTab(t) {
   if (typeof renderPTabs === "function" && $("#pTabs")) setTimeout(renderPTabs);
   document.querySelectorAll("nav [data-tab]").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === t));
   if (t === "jr") t = tab = "hist"; // « Mes séries » est fusionné dans « Mes crafts »
-  ["calc", "hist", "home", "dash", "grp", "cat", "crafts", "res", "jr", "pet"].forEach(x => $("#v-" + x).hidden = x !== t);
+  ["calc", "prev", "hist", "home", "dash", "grp", "cat", "crafts", "res", "jr", "pet"].forEach(x => $("#v-" + x).hidden = x !== t);
   if (!["calc", "hist"].includes(t)) navMore(true);
   if (t === "dash") lsSet("lastDash", today());
   render();
@@ -418,6 +419,8 @@ function render() {
   if (tab === "home") renderHome();
   if (tab === "calc") renderCalc();
   if (tab === "hist") renderCalcHist();
+  if (tab === "prev") renderPrev();
+  if ($("#cPrevN")) $("#cPrevN").textContent = isMe() ? cartGet().filter(l => ITEMS.has(l.id)).length : 0;
   if (tab === "pet") renderPet();
   if (tab === "dash") renderDash();
   if (tab === "grp") renderGroup();
@@ -747,9 +750,9 @@ document.addEventListener("mouseup", e => { if (selOnUp && e.target === selOnUp)
 
 // ----- Calculer un craft : mes kamas → prix HDV des ressources → prix de vente → combien et quel bénéfice
 let calcId = +lsGet("calcItem") || null; const calcLot = {};
-function calcState() {
-  const it = ITEMS.get(calcId); if (!it) return null;
-  const s = S.suivi.find(x => x.id === calcId) || { id: calcId };
+function calcState(id = calcId) {
+  const it = ITEMS.get(id); if (!it) return null;
+  const s = S.suivi.find(x => x.id === id) || { id };
   let cost = 0, miss = 0; const lines = recipeOf(s).map(([rid, q]) => { const pi = priceInfo(rid); if (pi.v == null) miss++; else cost += pi.v * q; return { rid, q, pi }; });
   const fm = +s.fm || 0; // runes ajoutées sur chaque item avant la vente (forgemagie)
   const pv = +s.pv || 0, net = pv * (1 - taxe()), ben = miss || !pv ? null : net - cost - fm;
@@ -891,6 +894,78 @@ function calcTotals() {
   $("#cGo").textContent = block === "pv" ? "Indique d'abord le prix de vente" : block === "prix" ? "Complète d'abord les prix" : "C'est parti : je lance";
   $("#cPv").classList.toggle("need", block === "pv");
 }
+// ----- PRÉVISION : la liste des items que je compte crafter (même liste que le panier), et le total des ressources
+const PV_CHK = "pvChk";
+const pvChk = () => { try { return JSON.parse(lsGet(PV_CHK) || "{}"); } catch (e) { return {}; } };
+function prevData() {
+  const L = cartGet().filter(l => ITEMS.has(l.id)).map(l => ({ l, x: calcState(l.id) }));
+  const res = new Map(); let cost = 0, back = 0, miss = 0, nopv = 0;
+  for (const { l, x } of L) {
+    for (const ln of x.lines) { const r = res.get(ln.rid) || { rid: ln.rid, q: 0, pi: ln.pi, items: [] }; r.q += ln.q * l.q; r.items.push(x.it.n); res.set(ln.rid, r); }
+    if (x.miss) miss++; else cost += (x.cost + x.fm) * l.q;
+    if (x.pv) back += x.net * l.q; else nopv++;
+  }
+  const R = [...res.values()].sort((a, b) => (b.pi.v != null ? b.pi.v * b.q : -1) - (a.pi.v != null ? a.pi.v * a.q : -1));
+  return { L, R, cost, back, miss, nopv, inc: L.filter(({ x }) => x.miss || !x.pv).length };
+}
+function renderPrev() {
+  const me = isMe(), P = prevData(), chk = pvChk(), bud = +lsGet("budget") || 0;
+  $("#pvSub").textContent = P.L.length ? `${P.L.length} item${P.L.length > 1 ? "s" : ""} · ${fmt(P.L.reduce((a, x) => a + x.l.q, 0))} crafts` : "";
+  $("#pvItems").innerHTML = !me ? `<tr><td class="l note" colspan="6">La prévision est personnelle : reviens sur ton profil.</td></tr>`
+    : P.L.length ? P.L.map(({ l, x }) => { const c = x.miss ? null : (x.cost + x.fm) * l.q, b = x.pv ? x.net * l.q : null, g = c != null && b != null ? b - c : null; return `<tr>
+      <td class="l"><button type="button" class="linkish" data-pvopen="${l.id}" title="Ouvrir dans Calculer"><b>${esc(x.it.n)}</b></button><small class="note" style="display:block">Niv. ${x.it.l}</small></td>
+      <td><input class="num" type="number" min="1" value="${l.q}" data-pvq="${l.id}" style="width:70px" aria-label="Quantité de ${esc(x.it.n)}"></td>
+      <td class="m">${c != null ? fmt(c) : `<button class="linkish miss-t" data-pvopen="${l.id}" type="button">prix ?</button>`}</td>
+      <td class="m">${b != null ? fmt(b) : `<button class="linkish miss-t" data-pvopen="${l.id}" type="button">prix de vente ?</button>`}</td>
+      <td class="m ${g < 0 ? "neg" : g > 0 ? "pos" : ""}">${g != null ? (g > 0 ? "+" : "") + fmt(g) : "–"}</td>
+      <td><button type="button" class="delx" data-pvdel="${l.id}" aria-label="Retirer ${esc(x.it.n)}">×</button></td></tr>`; }).join("")
+    : `<tr><td class="l note" colspan="6">Rien de prévu. Ajoute un item ci-dessus, ou depuis « Calculer » avec « + Ajouter à ma prévision ».</td></tr>`;
+  const left = bud - P.cost, gain = P.back - P.cost, ok = me && P.L.length;
+  $("#pvFoot").innerHTML = ok ? `
+    <div class="tot"><span>Coût total</span><b>${P.miss ? "≥ " : ""}${fmt(P.cost)}</b></div>
+    <div class="tot"><span>Vente prévue (taxe déduite)</span><b>${P.nopv ? "≥ " : ""}${fmt(P.back)}</b></div>
+    <div class="tot"><span>Il me restera</span><b class="${left < 0 ? "neg" : ""}">${bud ? (P.miss ? "≤ " : "") + fmt(left) : "?"}</b></div>
+    <div class="tot big ${!P.miss && !P.nopv ? (gain > 0 ? "is-pos" : gain < 0 ? "is-neg" : "") : ""}"><span>Bénéfice prévu</span><b style="color:${gain < 0 ? "var(--bad)" : "var(--good)"}">${P.miss || P.nopv ? "?" : (gain > 0 ? "+" : "") + fmt(gain)}</b></div>
+    <div class="pv-go">${P.miss || P.nopv ? `<small class="note">${P.inc} item${P.inc > 1 ? "s" : ""} sans prix complet : clique dessus pour compléter dans Calculer.</small>` : left < 0 && bud ? `<small class="neg">Ça dépasse tes kamas de ${fmt(-left)}.</small>` : ""}
+      <button class="primary" type="button" id="pvGo" ${P.miss || P.nopv ? "disabled" : ""}>Tout lancer</button></div>` : "";
+  $("#pvResP").hidden = !ok;
+  const nOk = P.R.filter(r => chk[r.rid]).length, rest = P.R.filter(r => !chk[r.rid] && r.pi.v != null).reduce((a, r) => a + r.pi.v * r.q, 0);
+  $("#pvResSub").textContent = P.R.length ? `${nOk}/${P.R.length} achetées · reste ${fmt(rest)} kamas` : "";
+  $("#pvRes").innerHTML = P.R.map(r => `<tr class="${chk[r.rid] ? "got" : ""}">
+    <td class="l"><input type="checkbox" data-pvchk="${r.rid}" ${chk[r.rid] ? "checked" : ""} aria-label="J'ai ${esc(resName(r.rid))}"></td>
+    <td class="l"><b>${esc(resName(r.rid))}</b></td><td class="m"><b>${fmt(r.q)}</b></td>
+    <td class="m">${r.pi.v != null ? fmt(r.pi.v) : "?"}</td><td class="m">${r.pi.v != null ? fmt(r.pi.v * r.q) : "?"}</td>
+    <td class="l note">${esc([...new Set(r.items)].join(", "))}</td></tr>`).join("");
+}
+function pvAdd(id, q) { cartAdd(id, q, "cv"); const c = cartGet(), l = c.find(x => x.id === id); if (l && l.k !== "cv") { l.k = "cv"; cartSet(c); } }
+$("#cPrevAdd").addEventListener("click", () => { const x = calcState(); if (!x || !isMe()) return; const q = Math.max(1, Math.round(+$("#cQ").value || 1)); pvAdd(calcId, q); toast(`${q} × ${x.it.n} ajouté à ta prévision`); render(); });
+$("#pvSearch").addEventListener("input", e => {
+  const f = norm(e.target.value.trim()), box = $("#pvResults"); if (f.length < 2) { box.hidden = true; return; }
+  const toks = f.split(/\s+/), H = D.items.filter(it => toks.every(t => it.nt.includes(t))).slice(0, 14);
+  box.innerHTML = H.length ? H.map(it => `<li data-pvpick="${it.id}"><span>${esc(it.n)}</span><small>Niv. ${it.l} · ${esc(D.types[it.t] || "")}</small></li>`).join("") : `<li class="note">Aucun item craftable trouvé</li>`;
+  box.hidden = false;
+});
+$("#pvResults").addEventListener("mousedown", e => { const li = e.target.closest("[data-pvpick]"); if (!li) return; e.preventDefault(); pvAdd(+li.dataset.pvpick, 1); $("#pvSearch").value = ""; $("#pvResults").hidden = true; render(); });
+$("#pvSearch").addEventListener("blur", () => setTimeout(() => $("#pvResults").hidden = true, 120));
+$("#v-prev").addEventListener("change", e => {
+  const t = e.target; if (!isMe()) return;
+  if (t.dataset.pvq) { const c = cartGet(), l = c.find(x => x.id === +t.dataset.pvq); if (l) { l.q = Math.max(1, Math.round(+t.value || 1)); cartSet(c); keepFocus(render); } }
+  if (t.dataset.pvchk) { const c = pvChk(); if (t.checked) c[t.dataset.pvchk] = 1; else delete c[t.dataset.pvchk]; lsSet(PV_CHK, JSON.stringify(c)); renderPrev(); }
+});
+$("#v-prev").addEventListener("click", e => {
+  const t = e.target;
+  const o = t.closest("[data-pvopen]"); if (o) { calcPick(+o.dataset.pvopen); setTab("calc"); window.scrollTo({ top: 0 }); return; }
+  if (!isMe()) return;
+  const d = t.closest("[data-pvdel]"); if (d) { cartSet(cartGet().filter(l => l.id !== +d.dataset.pvdel)); render(); return; }
+  if (t.closest("#pvUncheck")) { lsSet(PV_CHK, "{}"); renderPrev(); return; }
+  if (t.closest("#pvCopy")) { const P = prevData(), txt = P.R.map(r => `${resName(r.rid)} x${r.q}`).join("\n"); navigator.clipboard?.writeText(txt).then(() => toast("Liste copiée"), () => toast("Copie impossible")); return; }
+  if (t.closest("#pvGo")) {
+    const P = prevData(); if (!P.L.length || P.miss || P.nopv) return;
+    for (const { l, x } of P.L) Store.addJr({ item: l.id, nom: x.it.n, qte: l.q, cout: Math.round(x.cost * l.q), ...(x.fm ? { fm: Math.round(x.fm * l.q) } : {}), achat: today(), brisage: "", runes: 0, vente: "", encaisse: 0, src: "craft", dest: "revente", ts: new Date().toISOString() });
+    toast(`${P.L.length} item${P.L.length > 1 ? "s" : ""} lancé${P.L.length > 1 ? "s" : ""} : à suivre dans « Mes crafts »`);
+    cartSet([]); lsSet(PV_CHK, "{}"); setTab("hist"); return;
+  }
+});
 function calcRecent() { try { return JSON.parse(lsGet("calcRecent") || "[]"); } catch (e) { return []; } }
 document.addEventListener("click", e => { const b = e.target.closest("[data-crec]"); if (b) calcPick(+b.dataset.crec); });
 function calcPick(id) { if (calcId && calcId !== id) lsSet("calcRecent", JSON.stringify([calcId, ...calcRecent().filter(x => x !== calcId && x !== id)].slice(0, 8))); calcId = id; lsSet("calcItem", String(id)); $("#cSearch").value = ""; $("#cResults").hidden = true; $("#cQ").value = 1; renderCalc(); applyRO(); setTimeout(() => (document.querySelector("#cIng input.miss") || $("#cPv")).focus(), 0); }

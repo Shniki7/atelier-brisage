@@ -88,6 +88,7 @@
       <div class="nav-l">Menu</div>
       <nav class="nav" role="tablist" aria-label="Sections">
         <button role="tab" aria-selected="false" data-tab="calc"><svg class="i"><use href="#i-calc"/></svg><span class="lab">Calculer un craft</span></button>
+        <button role="tab" aria-selected="false" data-tab="prev"><svg class="i"><use href="#i-res"/></svg><span class="lab">Prévision</span><span class="count" id="cPrevN">0</span></button>
         <button role="tab" aria-selected="false" data-tab="hist"><svg class="i"><use href="#i-jr"/></svg><span class="lab">Mes crafts</span><span class="count" id="cHistN">0</span></button>
         <button type="button" class="nav-more" id="navMore" aria-expanded="false" aria-controls="navSub"><svg class="i chev"><use href="#i-chev"/></svg><span class="lab">Plus</span></button>
         <div class="nav-sub" id="navSub" hidden>
@@ -159,12 +160,29 @@
             <div class="field"><label for="cQ">J'en crafte</label><input id="cQ" class="num" type="number" min="1" value="1"></div>
             <div class="tot big"><span>Bénéfice total</span><b id="cBen">–</b></div>
             <button class="primary own-only" type="button" id="cGo">C'est parti : je lance</button>
+            <button class="ghost own-only" type="button" id="cPrevAdd">+ Ajouter à ma prévision</button>
             <p class="note" id="cGoNote" style="margin:0"></p>
           </div>
         </aside>
       </section>
 
       <!-- MES CRAFTS : tout ce que j'ai crafté, avec la date -->
+      <!-- PRÉVISION : plusieurs items à crafter → toutes les ressources à acheter -->
+      <section id="v-prev" class="stack" hidden>
+        <div class="panel">
+          <div class="panel-head"><h2>Ce que je prévois de crafter</h2><span class="sub" id="pvSub"></span></div>
+          <div class="search own-only" style="max-width:520px"><input id="pvSearch" type="search" placeholder="Ajouter un item, ex. Aprybou" autocomplete="off" aria-label="Ajouter un item à la prévision"><ul class="results" id="pvResults" hidden></ul></div>
+          <div class="tbl-wrap"><table class="t-calc t-prev"><thead><tr><th class="l">Item</th><th>Quantité</th><th>Coût</th><th>Vente prévue</th><th>Bénéfice</th><th></th></tr></thead><tbody id="pvItems"></tbody></table></div>
+          <div class="pv-foot" id="pvFoot"></div>
+        </div>
+        <div class="panel" id="pvResP">
+          <div class="panel-head"><h2>Ressources à acheter</h2><span class="sub" id="pvResSub"></span></div>
+          <p class="note" style="margin:0">Le total de chaque ressource pour toute la prévision. Coche au fur et à mesure de tes achats en HDV.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="pvCopy">Copier la liste</button><button type="button" class="ghost" id="pvUncheck">Tout décocher</button></div>
+          <div class="tbl-wrap"><table class="t-calc t-prev"><thead><tr><th class="l">J'ai</th><th class="l">Ressource</th><th>Quantité</th><th>Prix unitaire</th><th>Coût total</th><th class="l">Pour</th></tr></thead><tbody id="pvRes"></tbody></table></div>
+        </div>
+      </section>
+
       <section id="v-hist" class="stack calc" hidden>
         <div class="panel cstep2" id="cHistP">
           <div class="panel-head"><h2 id="cHistT">Mes crafts</h2><span class="sub" id="cHistSub"></span></div>

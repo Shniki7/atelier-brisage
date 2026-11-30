@@ -643,3 +643,14 @@ tr:hover .delx{opacity:1}.delx:hover{color:var(--bad);background:var(--bad-soft)
 .grp-av{background:var(--fg-2,#475569);color:#fff}
 #cGo.wait{background:var(--surface-2);color:var(--fg);border:1px dashed var(--line-2);box-shadow:none}
 #cPv.need{border-color:var(--warn);background:var(--warn-soft)}
+
+/* Prévision */
+#v-prev{max-width:1180px}
+.t-prev{min-width:640px}
+.pv-foot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pv-foot:empty{display:none}
+.pv-go{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:12px}
+#pvRes tr.got td{opacity:.45}#pvRes tr.got td:first-child{opacity:1}
+#pvRes tr.got b{text-decoration:line-through}
+#cPrevAdd{width:100%}
+@media (max-width:760px){.pv-foot{grid-template-columns:1fr 1fr}}
