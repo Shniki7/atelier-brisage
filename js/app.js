@@ -767,7 +767,7 @@ function renderGroupOpen() {
     <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "–"}</td>
     <td class="l"><b>${esc(e.nom || ITEMS.get(e.item)?.n || "?")}</b>${(e.src || "craft") !== "craft" || (e.dest && e.dest !== "revente") ? `<small class="note" style="display:block">${stratTxt(stratOf(e.src, e.dest))}</small>` : ""}</td>
     <td class="m">${fmt(+e.qte || 0)}</td>
-    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc">+ ${fmt(+e.fm)} runes</small>` : ""}</td>
+    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc">+ ${fmt(+e.fm)} runes</small>` : ""}${+e.frais > 0 ? `<small class="taxc" title="Taxe HDV payée à la mise en vente : comptée dans le bénéfice">+ ${fmt(+e.frais)} taxe HDV</small>` : ""}</td>
     <td class="l"><span class="status ${st[0]}">${st[1]}</span>${+e.lv > 0 ? `<small class="note" style="display:block">${fmt(+e.lv)} en HDV</small>` : ""}</td></tr>`; }).join("")
     : `<tr><td class="l note" colspan="6">${n ? "Personne d'autre n'a de craft en cours (ou leurs profils sont privés)." : "Tu es seul dans le groupe pour l'instant."}</td></tr>`;
 }
@@ -799,7 +799,7 @@ function renderCalcHist() {
     <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) + (e.ts ? " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") : "–"}</td>
     <td class="l"><b>${esc(e.nom || ITEMS.get(e.item)?.n || "?")}</b>${(e.src || "craft") !== "craft" || (e.dest && e.dest !== "revente") ? `<small class="note" style="display:block">${stratTxt(stratOf(e.src, e.dest))}</small>` : ""}</td>
     <td class="m">${fmt(+e.qte || 0)}</td>
-    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc" title="Runes ajoutées sur l'item (forgemagie)">+ ${fmt(+e.fm)} runes</small>` : ""}${fmOpen.has(e._id) ? `<span class="fmedit"><input class="num" data-fmin="${e._id}" type="text" inputmode="decimal" placeholder="ex. 1,2m" value="${+e.fm > 0 ? lotFmt(+e.fm) : ""}" aria-label="Coût total des runes ajoutées"><button type="button" class="quick fmq" data-fmok="${e._id}">OK</button></span>` : ""}</td>
+    <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc" title="Runes ajoutées sur l'item (forgemagie)">+ ${fmt(+e.fm)} runes</small>` : ""}${+e.frais > 0 ? `<small class="taxc" title="Taxe HDV payée à la mise en vente : comptée dans le bénéfice">+ ${fmt(+e.frais)} taxe HDV</small>` : ""}${fmOpen.has(e._id) ? `<span class="fmedit"><input class="num" data-fmin="${e._id}" type="text" inputmode="decimal" placeholder="ex. 1,2m" value="${+e.fm > 0 ? lotFmt(+e.fm) : ""}" aria-label="Coût total des runes ajoutées"><button type="button" class="quick fmq" data-fmok="${e._id}">OK</button></span>` : ""}</td>
     ${benCell(benOf(e))}
     <td class="l"><label class="chk"><input type="checkbox" data-moi="${e._id}" ${moi(e) ? "checked" : ""} ${me ? "" : "disabled"} aria-label="Crafté par moi : ${esc(e.nom || "")}"><span>${moi(e) ? "oui" : "non"}</span></label></td>
     <td class="l hsell"><span class="status ${seriesStep(e)[0]}">${seriesStep(e)[1]}</span>${me && !isDone(e) && !fmOpen.has(e._id) ? `<button type="button" class="quick fmq" data-fm="${e._id}" title="Runes ajoutées sur l'item avant la vente : leur coût s'ajoute au coût du craft">${+e.fm > 0 ? "Runes…" : "+ Runes"}</button>` : ""}${me ? seriesActs(e, "data-quick") : ""}${isDone(e) && +e.encaisse ? `<small class="note">${fmt(+e.encaisse)} encaissés</small>` : ""}</td>

@@ -639,3 +639,4 @@ tr:hover .delx{opacity:1}.delx:hover{color:var(--bad);background:var(--bad-soft)
 .taxrow .note{font-size:11.5px;margin-left:4px}
 .cl-side label.taxrow{display:flex;flex-direction:row;text-transform:none;letter-spacing:0;font-weight:500}
 .cl-side .taxrow input.num{width:58px;flex:none}
+.taxc{display:block;color:var(--muted);font-size:11.5px;font-weight:500;margin-top:1px}
