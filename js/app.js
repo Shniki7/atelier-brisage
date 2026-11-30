@@ -885,7 +885,11 @@ function calcTotals() {
   $("#cBen").closest(".tot").classList.toggle("is-pos", x.ben > 0); $("#cBen").closest(".tot").classList.toggle("is-neg", x.ben < 0);
   const need = x.miss ? null : (x.cost + x.fm) * q;
   $("#cGoNote").innerHTML = (nUp && !x.miss && x.pv ? `<span class="neg">${nUp} ressource${nUp > 1 ? "s" : ""} plus chère${nUp > 1 ? "s" : ""} que d'habitude (voir les ressources).</span> ` : "") + (x.miss ? "Complète d'abord les prix des ressources." : !x.pv ? "Indique le prix de vente juste au-dessus." : `Ça t'engage ${fmt(need)} kamas${x.bud && need > x.free ? ` · <span class="neg">plus que tes ${fmt(x.free)} kamas</span>` : ""}. Le craft ira dans « Mes crafts ».`);
-  $("#cGo").disabled = !!x.miss || !x.pv;
+  // le bouton reste cliquable : s'il manque quelque chose, il dit quoi et amène sur la case à remplir
+  const block = x.miss ? "prix" : !x.pv ? "pv" : "";
+  $("#cGo").disabled = false; $("#cGo").classList.toggle("wait", !!block);
+  $("#cGo").textContent = block === "pv" ? "Indique d'abord le prix de vente" : block === "prix" ? "Complète d'abord les prix" : "C'est parti : je lance";
+  $("#cPv").classList.toggle("need", block === "pv");
 }
 function calcRecent() { try { return JSON.parse(lsGet("calcRecent") || "[]"); } catch (e) { return []; } }
 document.addEventListener("click", e => { const b = e.target.closest("[data-crec]"); if (b) calcPick(+b.dataset.crec); });
@@ -923,7 +927,10 @@ $("#v-calc").addEventListener("change", e => {
 let calcFmShow = false, calcFmFor = null;
 $("#cFmAdd").addEventListener("click", () => { calcFmShow = true; $("#cFmW").hidden = false; $("#cFmAdd").hidden = true; $("#cFm").focus(); });
 $("#cGo").addEventListener("click", () => {
-  const x = calcState(); if (!x || x.miss || !x.pv || !isMe()) return; const q = Math.max(1, Math.round(+$("#cQ").value || 1));
+  const x = calcState(); if (!x || !isMe()) return;
+  if (x.miss) { const i = document.querySelector("#cIng input.miss"); i?.scrollIntoView({ block: "center", behavior: "smooth" }); i?.focus(); toast("Il manque des prix de ressources"); return; }
+  if (!x.pv) { $("#cPv").focus(); toast("Tape le prix de vente de l'item en HDV"); return; }
+  const q = Math.max(1, Math.round(+$("#cQ").value || 1));
   if (!S.suivi.some(s => s.id === calcId)) { S.suivi.push({ id: calcId, brk: 0, pv: x.pv, mv: today() }); Store.saveSuivi(); }
   Store.addJr({ item: calcId, nom: x.it.n, qte: q, cout: Math.round(x.cost * q), ...(x.fm ? { fm: Math.round(x.fm * q) } : {}), achat: today(), brisage: "", runes: 0, vente: "", encaisse: 0, src: "craft", dest: "revente", ts: new Date().toISOString() });
   toast(`${q} × ${x.it.n} lancé${q > 1 ? "s" : ""} : à suivre dans « Mes crafts »`);

@@ -641,3 +641,5 @@ tr:hover .delx{opacity:1}.delx:hover{color:var(--bad);background:var(--bad-soft)
 .cl-side .taxrow input.num{width:58px;flex:none}
 .taxc{display:block;color:var(--muted);font-size:11.5px;font-weight:500;margin-top:1px}
 .grp-av{background:var(--fg-2,#475569);color:#fff}
+#cGo.wait{background:var(--surface-2);color:var(--fg);border:1px dashed var(--line-2);box-shadow:none}
+#cPv.need{border-color:var(--warn);background:var(--warn-soft)}
