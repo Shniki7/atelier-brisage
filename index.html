@@ -92,7 +92,6 @@
         <button type="button" class="nav-more" id="navMore" aria-expanded="false" aria-controls="navSub"><svg class="i chev"><use href="#i-chev"/></svg><span class="lab">Plus</span></button>
         <div class="nav-sub" id="navSub" hidden>
           <button role="tab" aria-selected="true" data-tab="home"><svg class="i"><use href="#i-home"/></svg><span class="lab">Mes kamas</span></button>
-          <button role="tab" aria-selected="false" data-tab="res"><svg class="i"><use href="#i-res"/></svg><span class="lab">Prix du marché</span><span class="count" id="cRes">0</span></button>
           <button role="tab" aria-selected="false" data-tab="cat"><svg class="i"><use href="#i-book"/></svg><span class="lab">Catalogue</span></button>
           <button role="tab" aria-selected="false" data-tab="crafts"><svg class="i"><use href="#i-craft"/></svg><span class="lab">Opportunités</span><span class="count" id="cCrafts">0</span></button>
           <button role="tab" aria-selected="false" data-tab="dash"><svg class="i"><use href="#i-dash"/></svg><span class="lab">Résultats</span></button>
@@ -151,6 +150,7 @@
           <div id="cSellP" hidden>
             <div class="field"><label for="cPv">Prix d'un item en HDV</label><input id="cPv" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 1m"></div>
             <p class="note" id="cPvNote" style="margin:4px 0 0"></p>
+            <label class="taxrow" for="cfgTaxe">Taxe HDV <input id="cfgTaxe" class="num" type="number" min="0" max="50" step="0.5" value="2"> %<span class="note">vérifie le taux en jeu</span></label>
             <button type="button" class="fmadd own-only" id="cFmAdd"><span class="fmdot"></span>Ajouter des runes (forgemagie)</button>
             <div class="field fmfield" id="cFmW" hidden><label for="cFm"><span class="fmdot"></span>Runes par item</label><input id="cFm" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="ex. 500k"></div>
           </div>
@@ -441,7 +441,7 @@
         <div class="panel">
           <div class="panel-head"><h2>Réglages</h2></div>
           <div class="row">
-            <div class="field" style="width:150px"><label for="cfgTaxe">Taxe HDV (%)</label><input id="cfgTaxe" class="num" type="number" min="0" max="50" step="0.5" value="2"></div>
+
             <div class="field" style="min-width:260px"><label for="cfgRecolte">Ressources que je récolte</label>
               <select id="cfgRecolte"><option value="hdv">Comptées au prix HDV (ce que tu pourrais les vendre)</option><option value="gratuit">Comptées gratuites</option></select></div>
           </div>
@@ -566,7 +566,7 @@
       <div><kbd>Maj</kbd> + <kbd>Tab</kbd></div><div>Case précédente dans la même colonne</div>
       <div><kbd>↑</kbd> <kbd>↓</kbd></div><div>Monter ou descendre dans une colonne de nombres</div>
       <div class="kh">Partout</div>
-      <div><kbd>0</kbd> à <kbd>5</kbd></div><div>Mes kamas, Prix du marché, Opportunités, Mes crafts, Résultats, Groupe</div>
+      <div><kbd>0</kbd> à <kbd>5</kbd></div><div>Mes kamas, Opportunités, Mes crafts, Résultats, Groupe</div>
       <div><kbd>/</kbd></div><div>Chercher un item à suivre</div>
       <div><kbd>N</kbd></div><div>Nouvelle série dans le journal</div>
       <div><kbd>B</kbd> / <kbd>V</kbd></div><div>Journal : marquer la ligne sélectionnée Brisé / Vendu</div>

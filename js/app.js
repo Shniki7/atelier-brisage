@@ -408,7 +408,7 @@ function render() {
   renderHeader();
   $("#cCrafts").textContent = S.suivi.length;
   const nMiss = neededRes().filter(([rid]) => priceInfo(rid).v == null).length + neededRunes().filter(([a]) => runePriceInfo(a).v == null).length;
-  $("#cRes").textContent = nMiss || "✓"; $("#cRes").title = nMiss ? `${nMiss} prix à compléter` : "Tous les prix sont renseignés";
+  if ($("#cRes")) $("#cRes").textContent = nMiss || "✓"; if ($("#cRes")) $("#cRes").title = nMiss ? `${nMiss} prix à compléter` : "Tous les prix sont renseignés";
   const nRun = S.journal.filter(e => !isDone(e)).length;
   $("#cHistN").textContent = nRun; $("#cHistN").title = `${nRun} en cours (pas encore vendu${nRun > 1 ? "s" : ""})`;
   if (tab === "home") renderHome();
@@ -858,6 +858,7 @@ function renderCalc() {
       <td class="m" id="cl-${l.rid}">${l.pi.v != null ? fmt(l.pi.v * l.q) : "–"}</td></tr>`; }).join("") + `<tr class="ctot"><td class="l" colspan="4"><b>Coût d'un craft</b></td><td class="m"><b id="cCost">${x.miss ? `<span class="miss-t">il manque ${x.miss} prix</span>` : fmt(x.cost)}</b></td></tr>`;
   });
   if (document.activeElement !== $("#cPv")) $("#cPv").value = x.pv ? lotFmt(x.pv) : "";
+  if (document.activeElement !== $("#cfgTaxe")) $("#cfgTaxe").value = S.cfg.taxe ?? 2;
   if (document.activeElement !== $("#cFm")) $("#cFm").value = x.fm ? lotFmt(x.fm) : "";
   if (calcFmFor !== calcId) { calcFmFor = calcId; calcFmShow = x.fm > 0; }
   $("#cFmW").hidden = !calcFmShow; $("#cFmAdd").hidden = calcFmShow;
@@ -1052,7 +1053,7 @@ function renderRes() {
   sel.value = S.suivi.some(s => String(s.id) === cur) ? cur : "";
   document.querySelectorAll("[data-mk]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mk === mkSeg));
   ["res", "runes", "items"].forEach(k => $("#mk-" + k).hidden = k !== mkSeg);
-  $("#cfgTaxe").value = S.cfg.taxe ?? 2; $("#cfgRecolte").value = S.cfg.recolte || "hdv";
+  $("#cfgRecolte").value = S.cfg.recolte || "hdv";
 
   const allRes = neededRes(only).map(([rid, its]) => ({ rid, its, n: D.res[rid] || "Ressource " + rid, pi: priceInfo(rid) }));
   const allRunes = neededRunes(only).map(([a, its]) => ({ a, its, st: D.stats[a], pi: runePriceInfo(a) }));
@@ -1668,7 +1669,7 @@ document.addEventListener("keydown", e => {
   if (el.matches?.("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$("#app") || $("#app").hidden) return;
   const k = e.key;
-  if (["0", "1", "2", "3", "4", "5"].includes(k)) { setTab(["home", "res", "crafts", "hist", "dash", "grp"][+k]); e.preventDefault(); }
+  if (["0", "1", "2", "3", "4", "5"].includes(k)) { setTab(["home", "calc", "crafts", "hist", "dash", "grp"][+k]); e.preventDefault(); }
   else if (k === "/") { e.preventDefault(); if (!isMe()) setView(ME); setTab("crafts"); $("#q").focus(); }
   else if (k === "n" || k === "N") { e.preventDefault(); if (!isMe()) setView(ME); setTab("calc"); $("#cSearch").focus(); }
   else if (k === "?") { e.preventDefault(); $("#helpPanel").hidden = false; }
