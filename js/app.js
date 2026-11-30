@@ -353,13 +353,25 @@ function renderHeader() {
   $("#meSrv").textContent = MYPROFILE?.serveur || "";
   const priv = !!MYPROFILE?.prive; $("#privLab").textContent = priv ? "Privé" : "Visible"; $("#btnPriv").classList.toggle("on", priv);
   $("#btnPriv").title = priv ? "Ton profil est privé : le groupe ne voit ni tes séries ni tes bilans. Clique pour le rendre visible." : "Ton profil est visible par le groupe. Clique pour le rendre privé.";
-  $("#roBanner").hidden = isMe();
   $("#roName").textContent = S.p?.pseudo || "";
+  renderPTabs();
   document.body.classList.toggle("ro", ro());
   $("#cGrp").textContent = membersSorted().length;
 }
 $("#members").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (!b) return; if (isHidden(b.dataset.view)) { toast("Ce profil est privé"); return; } setView(b.dataset.view); });
 $("#btnBackMe").addEventListener("click", () => setView(ME));
+// onglets de profils (Mes crafts, Résultats) : passer de moi à un copain en un clic
+const PT_TABS = ["hist", "dash"];
+function renderPTabs() {
+  const on = PT_TABS.includes(tab) && membersSorted().length > 1;
+  $("#pTabs").hidden = !on; $("#roBanner").hidden = isMe() || on;
+  if (PT_TABS.includes(tab)) { const nm = S.p?.pseudo || "?", t = TITLES[tab]; $("#pageTitle").textContent = isMe() ? t[0] : tab === "hist" ? `Crafts de ${nm}` : `Résultats de ${nm}`; $("#pageSub").textContent = isMe() ? t[1] : `Profil de ${nm}, en lecture seule`; }
+  if (!on) return;
+  const L = membersSorted().sort(([a], [b]) => (b === ME) - (a === ME));
+  $("#pTabs").innerHTML = L.map(([uid, m]) => { const lock = isHidden(uid);
+    return `<button type="button" role="tab" class="ptab${lock ? " locked" : ""}" data-pview="${uid}" aria-selected="${uid === VIEW}" ${lock ? `title="${esc(m.p.pseudo)} a rendu son profil privé"` : ""}><span class="avatar sm" style="background:${colorOf(uid)}">${esc(initials(m.p.pseudo))}</span>${uid === ME ? "Moi" : esc(m.p.pseudo)}${lock ? " · privé" : ""}</button>`; }).join("");
+}
+$("#pTabs").addEventListener("click", e => { const b = e.target.closest("[data-pview]"); if (!b) return; if (isHidden(b.dataset.pview)) { toast("Ce profil est privé"); return; } setView(b.dataset.pview); });
 const TITLES = {
   calc: ["Calculer un craft", "L'item → les prix en HDV → combien j'en crafte et ce que je gagne"],
   hist: ["Mes crafts", "Tout ce que tu as crafté, avec la date"],
@@ -376,6 +388,7 @@ function setTab(t) {
   if (t !== tab && t === "res") missDirty();
   tab = t; lsSet("tab", t);
   $("#pageTitle").textContent = TITLES[t][0]; $("#pageSub").textContent = TITLES[t][1];
+  if (typeof renderPTabs === "function" && $("#pTabs")) setTimeout(renderPTabs);
   document.querySelectorAll("nav [data-tab]").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === t));
   if (t === "jr") t = tab = "hist"; // « Mes séries » est fusionné dans « Mes crafts »
   ["calc", "hist", "home", "dash", "grp", "cat", "crafts", "res", "jr", "pet"].forEach(x => $("#v-" + x).hidden = x !== t);
@@ -1219,8 +1232,8 @@ function renderDash() {
   document.querySelector("#v-dash .seg").hidden = none;
   if (none) { killChart("ben"); killChart("cum");
     $("#dashEmpty").innerHTML = `<div class="es-t">Rien de vendu pour l'instant</div>
-      <p>${pend.length ? `Tu as <b>${fmt(stock)} kamas</b> engagés dans <b>${pend.length} ${pend.length > 1 ? "séries" : "série"} en cours</b>.` : "Lance ton premier craft depuis « Calculer un craft »."} Tes bénéfices, ton rendement par item et tes graphiques s'afficheront ici dès ta première vente notée.</p>
-      <div class="es-a">${pend.length ? `<button type="button" class="primary" data-goto="hist">Voir mes crafts en cours</button>` : `<button type="button" class="primary" data-goto="calc">Calculer un craft</button>`}</div>`;
+      <p>${pend.length ? `${isMe() ? "Tu as" : esc(S.p?.pseudo || "") + " a"} <b>${fmt(stock)} kamas</b> engagés dans <b>${pend.length} ${pend.length > 1 ? "séries" : "série"} en cours</b>.` : "Lance ton premier craft depuis « Calculer un craft »."} ${isMe() ? "Tes bénéfices, ton rendement par item et tes graphiques s'afficheront ici dès ta première vente notée." : "Ses bénéfices et graphiques s'afficheront ici dès sa première vente notée."}</p>
+      <div class="es-a">${pend.length ? `<button type="button" class="primary" data-goto="hist">${isMe() ? "Voir mes crafts en cours" : "Voir ses crafts"}</button>` : `<button type="button" class="primary" data-goto="calc">Calculer un craft</button>`}</div>`;
     return; }
   const totalBen = J.reduce((a, e) => { const R = realize(e); return R ? a + R.ventes - (coutT(e)) : a; }, 0);
   $("#dashRange").textContent = `${G.full(keys[0])} → ${G.full(keys[keys.length - 1])}`;
