@@ -612,3 +612,15 @@ body.ro .own-only{display:none!important}
 .status{background:transparent!important;padding:3px 0;margin-right:6px}
 /* bénéfice total : fond vert si gagné, rouge si perdu */
 .tot.is-pos{background:var(--good-soft)}.tot.is-neg{background:var(--bad-soft)}
+
+/* Mes crafts : bénéfice et suppression */
+.t-hist{min-width:960px}
+.t-hist td.ben{font-weight:700;white-space:nowrap}.t-hist td.ben.est{font-weight:500;color:var(--muted)}
+.t-hist td.ben.est.pos{color:color-mix(in srgb,var(--good) 70%,var(--muted))}.t-hist td.ben.est.neg{color:color-mix(in srgb,var(--bad) 70%,var(--muted))}
+.t-hist td.ben small{display:block;font-size:10.5px;font-weight:500;color:var(--muted);font-family:var(--sans,inherit)}
+.delx{border:none;background:transparent;color:var(--muted);font-size:17px;line-height:1;padding:4px 7px;border-radius:6px;cursor:pointer;opacity:.55}
+tr:hover .delx{opacity:1}.delx:hover{color:var(--bad);background:var(--bad-soft)}
+.delx.armed{opacity:1;color:var(--bad);background:var(--bad-soft);font-size:12px;font-weight:700;white-space:nowrap}
+.t-items{min-width:720px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.t-hist .hsell{min-width:270px}

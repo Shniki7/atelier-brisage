@@ -174,7 +174,7 @@
             <button type="button" class="ghost" data-chf="autre">Pas par moi</button>
             <button type="button" class="ghost" data-chf="open">Pas encore vendus</button>
           </div>
-          <div class="tbl-wrap"><table class="t-calc t-hist"><thead><tr><th class="l">Date</th><th class="l">Item</th><th>Qté</th><th>Coût</th><th class="l">Crafté par moi</th><th class="l">Vente</th></tr></thead><tbody id="cHist"></tbody></table></div>
+          <div class="tbl-wrap"><table class="t-calc t-hist"><thead><tr><th class="l">Date</th><th class="l">Item</th><th>Qté</th><th>Coût</th><th>Bénéfice</th><th class="l">Crafté par moi</th><th class="l">Vente</th><th><span class="sr-only">Supprimer</span></th></tr></thead><tbody id="cHist"></tbody></table></div>
           <p class="legend"><span class="status s-run">Pas encore en vente</span> rien n'est en HDV · <span class="status s-brk">En vente</span> tu as noté la mise en vente (la taxe est comptée) · <span class="status s-done">Vendu</span> les kamas sont rentrés</p>
         </div>
         <div class="panel cstep2" id="gOpenP">
@@ -287,6 +287,10 @@
             <div class="panel-head"><h2>Rendement réel par item</h2></div>
             <div class="legend"><span><i style="background:var(--accent)"></i>Réel</span><span><i class="tick"></i>Estimé</span></div>
             <div id="itemBars"></div>
+          </div>
+          <div class="panel span3">
+            <div class="panel-head"><h2>Par item</h2><span class="sub">Depuis le début · le bénéfice ne compte que les séries entièrement vendues</span></div>
+            <div class="tbl-wrap"><table class="t-calc t-items"><thead><tr><th class="l">Item</th><th>Séries vendues</th><th>Coût</th><th>Encaissé</th><th>Bénéfice</th><th>Rendement</th><th>En cours</th></tr></thead><tbody id="tItems"></tbody></table></div>
           </div>
           <div class="panel span2">
             <div class="panel-head"><h2>Activité · 26 dernières semaines</h2><div class="legend" id="heatLegend"></div></div>

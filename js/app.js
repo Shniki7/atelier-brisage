@@ -759,6 +759,19 @@ function renderGroupOpen() {
     : `<tr><td class="l note" colspan="6">${n ? "Personne d'autre n'a de craft en cours (ou leurs profils sont privés)." : "Tu es seul dans le groupe pour l'instant."}</td></tr>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-gview]"); if (b) { setView(b.dataset.gview); setTab("hist"); window.scrollTo({ top: 0 }); } });
+// bénéfice d'une série : réel si tout est vendu, sinon estimé (prix en HDV, ou prix de vente du calculateur, ou runes à vendre)
+function benOf(e) {
+  const c = coutT(e), enc = +e.encaisse || 0;
+  if (isDone(e)) return { v: enc - c, real: true };
+  if (stratOf(e.src, e.dest).dest === "revente") {
+    if (+e.lv > 0) return { v: enc + (+e.lv) - c, real: false, why: "si ce qui est en HDV part à ce prix" };
+    const pv = +S.suivi.find(x => x.id === e.item)?.pv || 0, rem = Math.max(0, (+e.qte || 1) - vendusQ(e));
+    if (pv) return { v: enc + rem * pv * (1 - taxe()) - c, real: false, why: "au prix de vente du calculateur, taxe déduite" };
+    return null;
+  }
+  const lt = latent(e); return lt != null ? { v: enc + lt - c, real: false, why: "valeur estimée des runes" } : null;
+}
+const benCell = b => !b ? `<td class="m note">–</td>` : `<td class="m ben ${b.v < 0 ? "neg" : b.v > 0 ? "pos" : ""}${b.real ? "" : " est"}" title="${b.real ? "Bénéfice réel : encaissé moins tout ce que ça a coûté" : "Estimé " + b.why}">${b.real ? "" : "≈ "}${b.v > 0 ? "+" : ""}${fmt(Math.round(b.v))}${b.real ? "" : "<small>estimé</small>"}</td>`;
 function renderCalcHist() {
   renderGroupOpen();
   $("#gOpenP").hidden = !isMe();
@@ -766,22 +779,29 @@ function renderCalcHist() {
   const me = isMe(), all = S.journal.slice().sort((a, b) => (jrWhen(b)?.getTime() || 0) - (jrWhen(a)?.getTime() || 0));
   const moi = e => e.moi !== false, nMoi = all.filter(moi).length;
   const L = calcHistF === "moi" ? all.filter(moi) : calcHistF === "autre" ? all.filter(e => !moi(e)) : calcHistF === "open" ? all.filter(e => !isDone(e)) : all;
-  $("#cHistSub").textContent = all.length ? `${fmt(all.length)} craft${all.length > 1 ? "s" : ""} · ${fmt(nMoi)} par moi · ${fmt(all.length - nMoi)} pas par moi` : "";
+  const benR = all.filter(isDone).reduce((a, e) => a + (+e.encaisse || 0) - coutT(e), 0);
+  $("#cHistSub").textContent = all.length ? `Bénéfice réel : ${benR > 0 ? "+" : ""}${fmt(benR)} · ` + ( `${fmt(all.length)} craft${all.length > 1 ? "s" : ""} · ${fmt(nMoi)} par moi · ${fmt(all.length - nMoi)} pas par moi`) : "";
   document.querySelectorAll("[data-chf]").forEach(b => b.classList.toggle("on", b.dataset.chf === calcHistF));
   $("#cHist").innerHTML = L.length ? L.map(e => { const d = jrWhen(e); return `<tr>
     <td class="l m">${d ? d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) + (e.ts ? " · " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") : "–"}</td>
     <td class="l"><b>${esc(e.nom || ITEMS.get(e.item)?.n || "?")}</b>${(e.src || "craft") !== "craft" || (e.dest && e.dest !== "revente") ? `<small class="note" style="display:block">${stratTxt(stratOf(e.src, e.dest))}</small>` : ""}</td>
     <td class="m">${fmt(+e.qte || 0)}</td>
     <td class="m">${fmt(+e.cout || 0)}${+e.fm > 0 ? `<small class="fmc" title="Runes ajoutées sur l'item (forgemagie)">+ ${fmt(+e.fm)} runes</small>` : ""}${fmOpen.has(e._id) ? `<span class="fmedit"><input class="num" data-fmin="${e._id}" type="text" inputmode="decimal" placeholder="ex. 1,2m" value="${+e.fm > 0 ? lotFmt(+e.fm) : ""}" aria-label="Coût total des runes ajoutées"><button type="button" class="quick fmq" data-fmok="${e._id}">OK</button></span>` : ""}</td>
+    ${benCell(benOf(e))}
     <td class="l"><label class="chk"><input type="checkbox" data-moi="${e._id}" ${moi(e) ? "checked" : ""} ${me ? "" : "disabled"} aria-label="Crafté par moi : ${esc(e.nom || "")}"><span>${moi(e) ? "oui" : "non"}</span></label></td>
-    <td class="l hsell"><span class="status ${seriesStep(e)[0]}">${seriesStep(e)[1]}</span>${me && !isDone(e) && !fmOpen.has(e._id) ? `<button type="button" class="quick fmq" data-fm="${e._id}" title="Runes ajoutées sur l'item avant la vente : leur coût s'ajoute au coût du craft">${+e.fm > 0 ? "Runes…" : "+ Runes"}</button>` : ""}${me ? seriesActs(e, "data-quick") : ""}${isDone(e) && +e.encaisse ? `<small class="note">${fmt(+e.encaisse)} encaissés</small>` : ""}</td></tr>`; }).join("")
-    : `<tr><td class="l note" colspan="6">${all.length ? "Aucun craft avec ce filtre." : "Rien pour l'instant : chaque craft lancé avec « C'est parti » apparaîtra ici."}</td></tr>`;
+    <td class="l hsell"><span class="status ${seriesStep(e)[0]}">${seriesStep(e)[1]}</span>${me && !isDone(e) && !fmOpen.has(e._id) ? `<button type="button" class="quick fmq" data-fm="${e._id}" title="Runes ajoutées sur l'item avant la vente : leur coût s'ajoute au coût du craft">${+e.fm > 0 ? "Runes…" : "+ Runes"}</button>` : ""}${me ? seriesActs(e, "data-quick") : ""}${isDone(e) && +e.encaisse ? `<small class="note">${fmt(+e.encaisse)} encaissés</small>` : ""}</td>
+    <td>${me ? `<button type="button" class="delx" data-hdel="${e._id}" title="Supprimer cette ligne (en cas d'erreur)" aria-label="Supprimer ${esc(e.nom || "")}">×</button>` : ""}</td></tr>`; }).join("")
+    : `<tr><td class="l note" colspan="8">${all.length ? "Aucun craft avec ce filtre." : "Rien pour l'instant : chaque craft lancé avec « C'est parti » apparaîtra ici."}</td></tr>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-chf]"); if (!b) return; calcHistF = b.dataset.chf; lsSet("calcHistF", calcHistF); renderCalcHist(); });
 $("#cHist").addEventListener("click", e => {
   const q = e.target.closest("[data-quick]"); if (q && isMe()) { quickJr(q.dataset.jid, q.dataset.quick); return; }
   const f = e.target.closest("[data-fm]"); if (f && isMe()) { fmOpen.add(f.dataset.fm); renderCalcHist(); document.querySelector(`[data-fmin="${f.dataset.fm}"]`)?.focus(); return; }
-  const ok = e.target.closest("[data-fmok]"); if (ok) fmSave(ok.dataset.fmok);
+  const ok = e.target.closest("[data-fmok]"); if (ok) { fmSave(ok.dataset.fmok); return; }
+  const d = e.target.closest("[data-hdel]"); if (!d || !isMe()) return;
+  if (d.dataset.armed) { Store.delJr(d.dataset.hdel); toast("Ligne supprimée"); return; }
+  d.dataset.armed = "1"; d.textContent = "Supprimer ?"; d.classList.add("armed");
+  setTimeout(() => { if (d.isConnected) { delete d.dataset.armed; d.textContent = "×"; d.classList.remove("armed"); } }, 3000);
 });
 $("#cHist").addEventListener("keydown", e => { const i = e.target.closest("[data-fmin]"); if (!i) return; if (e.key === "Enter") { e.preventDefault(); fmSave(i.dataset.fmin); } if (e.key === "Escape") { fmOpen.delete(i.dataset.fmin); renderCalcHist(); } });
 // forgemagie : coût global des runes ajoutées sur l'item avant de le vendre (compté dans le coût de la série)
@@ -1214,7 +1234,7 @@ function renderDash() {
     <div class="kpi"><span class="k-l">Capital en stock</span><span class="k-v">${fmt(stock)}</span><span class="k-d">${pend.length} série(s) à briser ou vendre</span></div>
     <div class="kpi"><span class="k-l">Bénéfice total</span><span class="k-v ${totalBen < 0 ? "neg" : ""}">${fmt(totalBen)}</span><span class="k-d">${J.length - pend.length} séries réalisées</span></div>`;
   $("#tPer").innerHTML = [...B].reverse().map(b => `<tr><td class="l">${G.full(b.d)}</td><td class="m">${fmt(b.ventes)}</td><td class="m">${fmt(b.cout)}</td><td class="m ${b.ben < 0 ? "neg" : b.ben > 0 ? "pos" : ""}">${fmt(b.ben)}</td><td class="m">${b.cout ? pillTxt(b.ben / b.cout) : "–"}</td><td class="m">${b.n}</td></tr>`).join("");
-  drawDashCharts(B, G, J); renderItemBars(J); renderHeat(J); renderAlerts(J);
+  drawDashCharts(B, G, J); renderItemBars(J); renderItemTable(J); renderHeat(J); renderAlerts(J);
 }
 function drawDashCharts(B, G, J) {
   killChart("ben"); killChart("cum");
@@ -1232,6 +1252,20 @@ function drawDashCharts(B, G, J) {
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, animation: false,
       plugins: { legend: { display: false }, tooltip: { ...tip, callbacks: { title: it => pD(pts[it[0].dataIndex].d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }), label: it => "Cumul : " + fmt(it.raw) } } },
       scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 24 } }, y: { grid, suggestedMin: 0, suggestedMax: 1000, border: { display: false }, ticks: { padding: 8, precision: 0, callback: v => kfmt(v) } } } } });
+}
+function renderItemTable(J) {
+  const by = new Map();
+  for (const e of J) {
+    const k = e.nom || ITEMS.get(e.item)?.n || "?", o = by.get(k) || { k, n: 0, cout: 0, enc: 0, run: 0, runC: 0 };
+    if (isDone(e)) { o.n++; o.cout += coutT(e); o.enc += +e.encaisse || 0; } else { o.run++; o.runC += coutT(e); }
+    by.set(k, o);
+  }
+  const L = [...by.values()].sort((a, b) => (b.enc - b.cout) - (a.enc - a.cout) || b.runC - a.runC);
+  $("#tItems").innerHTML = L.map(o => { const b = o.enc - o.cout, r = o.cout ? b / o.cout : null; return `<tr>
+    <td class="l"><b>${esc(o.k)}</b></td><td class="m">${o.n || "–"}</td><td class="m">${o.n ? fmt(o.cout) : "–"}</td><td class="m">${o.n ? fmt(o.enc) : "–"}</td>
+    <td class="m ${b < 0 ? "neg" : b > 0 ? "pos" : ""}">${o.n ? (b > 0 ? "+" : "") + fmt(b) : "–"}</td>
+    <td>${r != null ? `<span class="pill ${pillCls(r)}">${pillTxt(r)}</span>` : "–"}</td>
+    <td class="m note">${o.run ? `${o.run} · ${fmt(o.runC)}` : "–"}</td></tr>`; }).join("") || `<tr><td class="l note" colspan="7">Aucune série.</td></tr>`;
 }
 function renderItemBars(J) {
   const arr = byItem(J).slice(0, 8);
