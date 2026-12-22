@@ -1,7 +1,7 @@
 /* Atelier de brisage — application
    Données : Firebase (connexion Google + Firestore)
      profiles/{uid}                 pseudo, serveur, code, createdAt
-     profiles/{uid}/data/prix       { p: {idRessource: prix}, m: {idRessource: "AAAA-MM-JJ"} }
+     profiles/{uid}/data/prix       { p: {idRessource: prix}, m: {idRessource: "AAAA-MM-JJ"}, ph: {idRessource: {"AAAA-MM-JJ": prix}} }
      profiles/{uid}/data/suivi      { items: [{ id, brk, r? }] }
      profiles/{uid}/data/journal    toutes les séries : items [{_id, item, nom, qte, cout, achat, brisage, runes, vente, encaisse, src, dest,
                                      frais (taxes de mise en vente), lv (valeur en vente), mev [{d,q,p,v,f}], ventes [{d,q,p,k}], fini}]
@@ -245,7 +245,7 @@ function subscribeMember(uid) {
   const base = db.doc(`profiles/${uid}`);
   unsubs.push(base.collection("data").doc("prix").onSnapshot(snap => {
     const d = snap.data() || {};
-    const nx = { prix: { ...(d.p || {}) }, maj: { ...(d.m || {}) }, ph: { ...(d.ph || {}) }, rp: { ...(d.rp || {}) }, rm: { ...(d.rm || {}) }, rpt: { ...(d.rpt || {}) }, rec: { ...(d.r || {}) }, xp: { ...(d.xp || {}) }, xw: { ...(d.xw || {}) }, xws: d.xws || "", pl: [...(d.pl || [])], cfg: { taxe: 2, recolte: "hdv", ...(d.cfg || {}) } };
+    const nx = { prix: { ...(d.p || {}) }, maj: { ...(d.m || {}) }, ph: phFromDb(d.ph), rp: { ...(d.rp || {}) }, rm: { ...(d.rm || {}) }, rpt: { ...(d.rpt || {}) }, rec: { ...(d.r || {}) }, xp: { ...(d.xp || {}) }, xw: { ...(d.xw || {}) }, xws: d.xws || "", pl: [...(d.pl || [])], cfg: { taxe: 2, recolte: "hdv", ...(d.cfg || {}) } };
     if (uid === ME) for (const k of pendingPrix) {           // garder les saisies pas encore enregistrées
       const [f, id] = k.split(":");
       if (f === "cfg") { nx.cfg = { ...m.cfg }; continue; }
@@ -309,19 +309,33 @@ function showError(msg) {
   b.innerHTML = `<span>${esc(msg)}</span><button class="ghost x" type="button" aria-label="Fermer">×</button>`;
   b.querySelector("button").onclick = () => b.remove();
 }
+// Historique des prix : listes [[date, prix]] dans l'outil, objets { date: prix } dans Firebase,
+// car Firestore refuse un tableau dans un tableau (et rejetait alors TOUT l'enregistrement des prix).
+function phToDb(ph) { return Object.fromEntries(Object.entries(ph || {}).map(([id, h]) => [id, Object.fromEntries(h)])); }
+function phFromDb(ph) { return Object.fromEntries(Object.entries(ph || {}).map(([id, h]) => [id, Object.entries(h || {}).sort((a, b) => a[0] < b[0] ? -1 : 1)])); }
+// Écriture : Firestore signale les données invalides par une erreur immédiate, que .catch() seul ne voit pas
+function put(name, data) { try { db.doc(`profiles/${ME}/data/${name}`).set(data).catch(fail); return true; } catch (e) { fail(e); return false; } }
 const Store = {
-  savePrix() { if (!isMe()) return; pendingPrix.clear(); db.doc(`profiles/${ME}/data/prix`).set({ p: { ...S.prix }, m: { ...S.maj }, ph: { ...(S.ph || {}) }, rp: { ...S.rp }, rm: { ...S.rm }, rpt: { ...S.rpt }, r: { ...S.rec }, xp: { ...S.xp }, xw: { ...S.xw }, xws: S.xws || "", pl: [...S.pl], cfg: { ...S.cfg } }).catch(fail); },
-  saveSuivi() { if (!isMe()) return; timers.suivi = null; db.doc(`profiles/${ME}/data/suivi`).set({ items: S.suivi.map(x => ({ ...x })) }).catch(fail); },
+  savePrix() {
+    if (!isMe()) return; timers.prix = null;
+    if (!S.loaded) { later("prix", () => Store.savePrix()); return; } // prix pas encore lus : ne pas les écraser
+    if (put("prix", { p: { ...S.prix }, m: { ...S.maj }, ph: phToDb(S.ph), rp: { ...S.rp }, rm: { ...S.rm }, rpt: { ...S.rpt }, r: { ...S.rec }, xp: { ...S.xp }, xw: { ...S.xw }, xws: S.xws || "", pl: [...S.pl], cfg: { ...S.cfg } })) pendingPrix.clear();
+  },
+  saveSuivi() { if (!isMe()) return; timers.suivi = null; put("suivi", { items: S.suivi.map(x => ({ ...x })) }); },
   saveJournal() {
     if (!isMe()) return; timers.journal = null;
     const items = member(ME).journal.map(({ ...x }) => x), size = JSON.stringify(items).length;
     if (size > 900000) showError("Ton journal approche la taille maximale d'un document Firebase (1 Mo) : exporte une sauvegarde et préviens-moi pour l'archiver.");
-    db.doc(`profiles/${ME}/data/journal`).set({ items }).catch(fail);
+    put("journal", { items });
   },
   addJr(e) { if (!isMe()) return; member(ME).journal.push({ _id: db.collection("x").doc().id, ...e }); journalLater(); render(); },
   updJr(id, patch) { if (!isMe()) return; const e = member(ME).journal.find(j => j._id === id); if (!e) return; Object.assign(e, patch); journalLater(); },
   delJr(id) { if (!isMe()) return; const m = member(ME); m.journal = m.journal.filter(j => j._id !== id); if (S === m) S.journal = m.journal; journalLater(); render(); }
 };
+// page fermée ou mise en arrière-plan juste après une saisie : enregistrer tout de suite ce qui attend
+function flushSaves() { if (!ME || !isMe()) return; for (const [k, f] of [["prix", "savePrix"], ["suivi", "saveSuivi"], ["journal", "saveJournal"]]) if (timers[k]) { clearTimeout(timers[k]); Store[f](); } }
+window.addEventListener("pagehide", flushSaves);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSaves(); });
 function journalLater() { clearTimeout(timers.journal); timers.journal = setTimeout(() => Store.saveJournal(), 500); }
 function saveSuiviLater() { clearTimeout(timers.suivi); timers.suivi = setTimeout(() => Store.saveSuivi(), 600); }
 
@@ -749,7 +763,7 @@ document.addEventListener("focusin", e => { const t = e.target; if (t.matches?.(
 document.addEventListener("mouseup", e => { if (selOnUp && e.target === selOnUp) { e.preventDefault(); } selOnUp = null; });
 
 // ----- Calculer un craft : mes kamas → prix HDV des ressources → prix de vente → combien et quel bénéfice
-let calcId = +lsGet("calcItem") || null; const calcLot = {};
+let calcId = +lsGet("calcItem") || null; const calcLot = (() => { try { return JSON.parse(lsGet("calcLot") || "{}") || {}; } catch (e) { return {}; } })(); // lot choisi par ressource, retenu
 function calcState(id = calcId) {
   const it = ITEMS.get(id); if (!it) return null;
   const s = S.suivi.find(x => x.id === id) || { id };
@@ -995,7 +1009,7 @@ $("#v-calc").addEventListener("input", e => {
 });
 $("#v-calc").addEventListener("change", e => {
   const t = e.target;
-  if (t.dataset.clot) { calcLot[t.dataset.clot] = +t.value; renderCalc(); applyRO(); return; }
+  if (t.dataset.clot) { calcLot[t.dataset.clot] = +t.value; lsSet("calcLot", JSON.stringify(calcLot)); renderCalc(); applyRO(); return; }
   if (t.dataset.cp || t.id === "cPv" || t.id === "cFm") deferRender();
 });
 // runes (forgemagie) : champ replié tant qu'il n'y en a pas pour cet item
