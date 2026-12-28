@@ -235,7 +235,7 @@ function startApp(profile) {
     for (const uid of [...MEMBERS.keys()]) if (!seen.has(uid) && uid !== ME) MEMBERS.delete(uid);
     if (!MEMBERS.has(VIEW)) setView(ME);
     $("#meAv").style.background = colorOf(ME);
-    renderHeader(); render();
+    renderHeader(); liveRender();
   }, e => { console.error(e); toast("Lecture du groupe impossible : vérifie les règles Firestore"); }));
   subscribeMember(ME);
   loadRecipes();
@@ -256,7 +256,7 @@ function subscribeMember(uid) {
       if (m[f][id] != null && m[f][id] !== false && m[f][id] !== 0) nx[f][id] = m[f][id]; else delete nx[f][id];
       if (date) nx[date][id] = m[date][id];
     }
-    Object.assign(m, nx); m.loaded = true; render();
+    Object.assign(m, nx); m.loaded = true; liveRender();
   }, onErr));
   if (uid === ME) unsubs.push(base.collection("data").doc("panier").onSnapshot(snap => {
     let items = (snap.data() || {}).items || [];
@@ -272,11 +272,11 @@ function subPrivate(uid) {
   const m = member(uid), base = db.doc(`profiles/${uid}`);
   (m.unsubP || []).forEach(f => f()); m.unsubP = []; m.legacy = false;
   if (isHidden(uid)) { m.suivi = []; m.journal = []; return; }
-  const errP = e => { if (e.code === "permission-denied" && uid !== ME) { m.suivi = []; m.journal = []; render(); return; } onErr(e); };
+  const errP = e => { if (e.code === "permission-denied" && uid !== ME) { m.suivi = []; m.journal = []; liveRender(); return; } onErr(e); };
   m.unsubP.push(base.collection("data").doc("suivi").onSnapshot(snap => {
     if (uid === ME && timers.suivi) return; // modification locale en attente d'enregistrement
     if (isHidden(uid)) return;
-    const d = snap.data() || {}; m.suivi = (d.items || []).map(x => ({ ...x })); render();
+    const d = snap.data() || {}; m.suivi = (d.items || []).map(x => ({ ...x })); liveRender();
   }, errP));
   // Journal : un seul document par membre (data/journal) au lieu d'un document par série.
   // À 10 joueurs, relire chaque série de chaque membre à chaque ouverture dépassait le quota gratuit de Firebase en ~3 mois.
@@ -290,9 +290,9 @@ function subPrivate(uid) {
         const old = await base.collection("journal").get(); const items = old.docs.map(d => ({ _id: d.id, ...d.data() }));
         m.journal = items; if (uid === ME && items.length) base.collection("data").doc("journal").set({ items }).catch(fail);
       } catch (e) { onErr(e); }
-      render(); return;
+      liveRender(); return;
     }
-    m.journal = ((snap.data() || {}).items || []).map(x => ({ ...x })); render();
+    m.journal = ((snap.data() || {}).items || []).map(x => ({ ...x })); liveRender();
   }, errP));
 }
 function onErr(e) { console.error(e); showError(e.code === "permission-denied" ? "Lecture refusée par Firebase : vérifie que les règles Firestore sont bien publiées." : "Lecture impossible : " + (e.code || e.message)); }
@@ -424,6 +424,7 @@ $("#navMore").addEventListener("click", () => navMore($("#navSub").hidden));
 // ---------------------------------------------------------------- rendu
 function render() {
   if (!D || !VIEW) return;
+  liveWait = false;
   renderHeader();
   $("#cCrafts").textContent = S.suivi.length;
   const nMiss = neededRes().filter(([rid]) => priceInfo(rid).v == null).length + neededRunes().filter(([a]) => runePriceInfo(a).v == null).length;
@@ -449,9 +450,22 @@ function applyRO() {
   document.querySelectorAll("#v-crafts input, #v-crafts select, #v-res input, #v-res select, #v-jr input, #v-jr select, #v-pet tbody input").forEach(x => { if (!x.classList.contains("keep")) x.disabled = r; });
   document.querySelectorAll("#v-crafts .x, #v-jr .x, [data-rreset]").forEach(x => x.hidden = r);
 }
+// Case en cours de frappe : tant qu'on n'en est pas sorti, on ne la redessine pas et on ne resélectionne pas son contenu
+let typing = null, liveWait = false;
+document.addEventListener("input", e => { if (e.target.matches?.("input")) typing = e.target; }, true);
+document.addEventListener("focusout", e => {
+  if (document.activeElement === e.target) return;       // simple changement de fenêtre (retour au jeu) : la saisie continue au retour
+  if (typing === e.target) typing = null;
+  if (liveWait) deferRender();
+});
+const isTyping = () => !!typing && typing.isConnected && document.activeElement === typing;
+// rendu demandé par Firebase (enregistrement terminé, prix d'un copain…) : attend la fin de la saisie en cours
+function liveRender() { if (isTyping()) liveWait = true; else render(); }
 function keepFocus(fn) {
-  const a = document.activeElement, id = a?.id, ss = a?.selectionStart; fn();
-  if (id) { const el = document.getElementById(id); if (el && el !== a) { el.focus(); try { if (ss != null && el.type !== "number") el.setSelectionRange(ss, ss); } catch (e) { } } }
+  const a = document.activeElement, id = a?.id, busy = isTyping(), v = a?.value, ss = a?.selectionStart, se = a?.selectionEnd; fn();
+  if (!id) return; const el = document.getElementById(id); if (!el || el === a) return;
+  if (busy) { typing = el; if (el.type !== "number") el.value = v; }
+  el.focus(); try { if (ss != null && el.type !== "number") el.setSelectionRange(ss, se); } catch (e) { }
 }
 
 // ----- tri par colonne : clic sur un en-tête (un 2e clic inverse) ; les valeurs vides restent en bas
@@ -759,7 +773,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-hp]"
 // ----- cases de nombres : un clic sélectionne tout, ce qu'on tape remplace la valeur (comme dans un tableur)
 // (sinon, chiffres alignés à droite, le curseur se plaçait au début et la saisie s'ajoutait devant : 150 → 200150)
 let selOnUp = null;
-document.addEventListener("focusin", e => { const t = e.target; if (t.matches?.("input.num, input.lot") && !t.disabled) { selOnUp = t; setTimeout(() => { try { t.select(); } catch (x) { } }, 0); } });
+document.addEventListener("focusin", e => { const t = e.target; if (t !== typing && t.matches?.("input.num, input.lot") && !t.disabled) { selOnUp = t; setTimeout(() => { if (t !== typing) try { t.select(); } catch (x) { } }, 0); } });
 document.addEventListener("mouseup", e => { if (selOnUp && e.target === selOnUp) { e.preventDefault(); } selOnUp = null; });
 
 // ----- Calculer un craft : mes kamas → prix HDV des ressources → prix de vente → combien et quel bénéfice
