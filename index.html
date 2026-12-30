@@ -111,6 +111,7 @@
       <div class="me"><span class="avatar" id="meAv"></span><div><b id="meName"></b><small id="meSrv"></small></div></div>
       <div class="side-actions">
         <button type="button" id="btnPriv"><svg class="i"><use href="#i-eye"/></svg><span class="lab" id="privLab">Visible</span></button>
+        <button type="button" data-partage title="Partager l'appli" aria-label="Partager l'appli"><svg class="i" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.600 13.500 6.800 4M15.400 6.500l-6.800 4"/></svg><span class="lab">Partager</span></button>
         <button type="button" id="btnData" title="Exporter ou importer mes données"><svg class="i"><use href="#i-data"/></svg><span class="lab">Données</span></button>
         <button type="button" id="btnTheme" title="Changer de thème"><svg class="i"><use href="#i-moon"/></svg><span class="lab" id="themeLab">Thème</span></button>
         <button type="button" id="btnHelp" title="Raccourcis clavier (?)"><svg class="i"><use href="#i-key"/></svg><span class="lab">Raccourcis</span></button>
@@ -620,5 +621,26 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/app.js"></script>
+<!-- Bouton « Partager » : tout élément [data-partage] ouvre cette fenêtre -->
+<div id="partage-appli"></div>
+<script>
+(()=>{
+  const LIEN="https://shniki7.github.io/atelier-brisage/",TITRE="Atelier de brisage",TEXTE="Calcule ce que rapportent tes crafts et tes brisages sur Dofus 3.";
+  const s=document.getElementById("partage-appli").attachShadow({mode:"open"}); // isolé : aucun style ne déborde
+  s.innerHTML=`<style>
+dialog{border:0;border-radius:18px;padding:22px;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;background:#ffffff;color:#0f172a;font:500 16px/1.42 inherit;font-family:inherit;box-shadow:0 20px 60px #0007}
+dialog::backdrop{background:#000a}h2{margin:0 0 4px;font-size:22px;line-height:1.2}p{margin:0;color:#475569}svg{display:block;width:100%;max-height:46dvh;margin:14px 0;border-radius:12px;background:#fff}
+button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:12px;cursor:pointer;color:inherit;background:none;padding:0 12px}.env{width:100%;background:#1b6fe8;color:#ffffff}.bas{display:flex;justify-content:space-between;margin-top:6px}.note{font-size:14px;margin-top:8px}[hidden]{display:none}
+button:focus-visible{outline:3px solid #0f172a;outline-offset:2px}</style>
+<dialog aria-labelledby="t"><h2 id="t">Partager ${TITRE}</h2><p>À scanner avec l'appareil photo d'un téléphone.</p><svg viewBox="0 0 35 35"><path fill="#fff" d="M0 0h35v35h-35z"/><path stroke="#111" d="M3 3.5h7m2 0h1m2 0h1m1 0h1m3 0h1m1 0h1m1 0h7m-29 1h1m5 0h1m1 0h2m2 0h1m4 0h1m4 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h2m1 0h1m2 0h1m3 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h3m2 0h1m3 0h1m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m4 0h1m1 0h5m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m2 0h2m1 0h2m4 0h1m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h1m2 0h2m1 0h2m4 0h1m-21 1h1m5 0h1m1 0h3m1 0h4m1 0h1m2 0h3m2 0h3m-27 1h1m3 0h1m4 0h1m3 0h2m1 0h3m3 0h2m1 0h2m-27 1h2m1 0h7m1 0h1m2 0h3m3 0h4m-24 1h1m1 0h1m3 0h1m1 0h3m2 0h1m1 0h1m4 0h2m2 0h1m-26 1h1m1 0h1m1 0h3m3 0h3m3 0h1m1 0h1m1 0h1m1 0h2m4 0h1m-29 1h1m1 0h2m5 0h1m1 0h2m2 0h1m1 0h4m1 0h3m2 0h2m-29 1h1m1 0h1m2 0h3m2 0h2m1 0h3m1 0h1m3 0h2m2 0h2m-23 1h1m2 0h1m2 0h1m1 0h1m2 0h2m4 0h3m2 0h1m1 0h1m-29 1h1m1 0h6m4 0h6m2 0h2m3 0h2m-27 1h1m1 0h1m1 0h2m2 0h2m1 0h2m2 0h2m1 0h7m1 0h3m-29 1h4m2 0h2m1 0h1m1 0h3m1 0h1m1 0h3m2 0h4m2 0h1m-29 1h1m2 0h1m1 0h1m3 0h1m1 0h1m2 0h1m1 0h1m4 0h2m-23 1h1m3 0h1m1 0h2m1 0h1m1 0h3m1 0h1m1 0h1m1 0h6m1 0h3m-21 1h1m4 0h3m4 0h1m3 0h2m-26 1h7m4 0h1m1 0h4m2 0h2m1 0h1m1 0h3m-27 1h1m5 0h1m2 0h3m2 0h1m3 0h3m3 0h1m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h6m1 0h1m2 0h7m1 0h1m-28 1h1m1 0h3m1 0h1m4 0h2m2 0h2m1 0h3m4 0h2m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m4 0h1m3 0h1m1 0h7m-28 1h1m5 0h1m3 0h1m1 0h3m6 0h1m1 0h1m1 0h2m1 0h1m-29 1h7m1 0h2m2 0h2m3 0h1m1 0h1m1 0h2m1 0h3"/></svg><button class="env" type="button">Envoyer le lien</button><p class="note">Pour rejoindre ton groupe, il faut aussi le code du groupe.</p><div class="bas"><button class="cop" type="button">Copier le lien</button><button class="fer" type="button">Fermer</button></div></dialog>`;
+  const d=s.querySelector("dialog"),q=c=>s.querySelector(c);
+  document.addEventListener("click",e=>{if(!e.target.closest||!e.target.closest("[data-partage]"))return;q(".env").hidden=!navigator.share;q(".cop").textContent="Copier le lien";d.showModal()});
+  d.addEventListener("click",e=>{if(e.target===d)d.close()});
+  d.addEventListener("keydown",e=>e.stopPropagation()); // les raccourcis clavier de l'appli restent en pause
+  q(".fer").onclick=()=>d.close();
+  q(".env").onclick=async()=>{try{await navigator.share({title:TITRE,text:TEXTE,url:LIEN})}catch(e){}};
+  q(".cop").onclick=async()=>{try{await navigator.clipboard.writeText(LIEN);q(".cop").textContent="Lien copié"}catch(e){q(".cop").textContent=LIEN}};
+})();
+</script>
 </body>
 </html>
