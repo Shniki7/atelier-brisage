@@ -27,6 +27,7 @@
   <symbol id="i-paw" viewBox="0 0 24 24"><circle cx="5.5" cy="10" r="2"/><circle cx="9.5" cy="5.5" r="2"/><circle cx="14.5" cy="5.5" r="2"/><circle cx="18.5" cy="10" r="2"/><path d="M12 11c-3 0-6 4.5-6 7a2.5 2.5 0 0 0 3 2.4c1-.2 2-.6 3-.6s2 .4 3 .6A2.5 2.5 0 0 0 18 18c0-2.5-3-7-6-7z"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h5v18H5a2 2 0 0 1-2-2zM14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5z"/><path d="M6 7h2M6 11h2M17 7h1M17 11h1"/></symbol>
   <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v4M8 19h4"/></symbol>
+  <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l3-6M12 21l4-12-3-6"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
@@ -90,6 +91,7 @@
         <button role="tab" aria-selected="false" data-tab="calc"><svg class="i"><use href="#i-calc"/></svg><span class="lab">Calculer un craft</span></button>
         <button role="tab" aria-selected="false" data-tab="prev"><svg class="i"><use href="#i-res"/></svg><span class="lab">Prévision</span><span class="count" id="cPrevN">0</span></button>
         <button role="tab" aria-selected="false" data-tab="hist"><svg class="i"><use href="#i-jr"/></svg><span class="lab">Mes crafts</span><span class="count" id="cHistN">0</span></button>
+        <button role="tab" aria-selected="false" data-tab="bris"><svg class="i"><use href="#i-gem"/></svg><span class="lab">Brisages</span></button>
         <button type="button" class="nav-more" id="navMore" aria-expanded="false" aria-controls="navSub"><svg class="i chev"><use href="#i-chev"/></svg><span class="lab">Plus</span></button>
         <div class="nav-sub" id="navSub" hidden>
           <button role="tab" aria-selected="true" data-tab="home"><svg class="i"><use href="#i-home"/></svg><span class="lab">Mes kamas</span></button>
@@ -193,6 +195,29 @@
           </div>
           <div class="tbl-wrap"><table class="t-calc t-hist"><thead id="cHistHead"></thead><tbody id="cHist"></tbody></table></div>
           <p class="legend"><span class="status s-run">Pas encore en vente</span> rien n'est en HDV · <span class="status s-brk">En vente</span> tu as noté la mise en vente (la taxe est comptée) · <span class="status s-done">Vendu</span> les kamas sont rentrés</p>
+        </div>
+      </section>
+
+      <!-- BRISAGES : coût, taux et runes obtenues → est-ce que c'est rentable -->
+      <section id="v-bris" class="stack" hidden>
+        <form class="panel own-only" id="bForm" autocomplete="off">
+          <h2>Noter un brisage</h2>
+          <div class="b-row">
+            <div class="field b-item"><label for="bItem">Item brisé</label><div class="search"><input id="bItem" type="search" placeholder="Ex. Aprybou" autocomplete="off"><ul class="results" id="bResults" hidden></ul></div></div>
+            <div class="field"><span class="lbl">Obtenu par</span><div class="seg" role="group" aria-label="Item obtenu par"><button type="button" data-bsrc="craft" aria-pressed="true">Craft</button><button type="button" data-bsrc="achat" aria-pressed="false">Achat</button></div></div>
+            <div class="field"><label for="bQ">Quantité</label><input id="bQ" class="num" type="text" inputmode="numeric" value="1"></div>
+            <div class="field"><label for="bCost" id="bCostL">Coût de craft (1 item)</label><input id="bCost" class="num" type="text" inputmode="decimal" placeholder="ex. 250k"></div>
+            <div class="field"><label for="bCoef">Taux de brisage (%)</label><input id="bCoef" class="num" type="text" inputmode="decimal" placeholder="ex. 85"></div>
+            <div class="field"><label for="bRunes" id="bRunesL">Valeur des runes</label><input id="bRunes" class="num" type="text" inputmode="decimal" placeholder="ex. 400k"></div>
+          </div>
+          <p class="note" id="bHint"></p>
+          <div class="pv-foot b-res" id="bRes" aria-live="polite"></div>
+          <div class="pv-go"><small class="neg" id="bErr" role="alert"></small><button class="primary" type="submit">Enregistrer ce brisage</button></div>
+        </form>
+        <div class="panel">
+          <div class="panel-head"><h2 id="bT">Mes brisages</h2><span class="sub" id="bSub"></span></div>
+          <div class="tbl-wrap"><table class="t-calc t-hist t-bris"><thead id="bHead"></thead><tbody id="bList"></tbody></table></div>
+          <p class="legend">Les runes sont comptées une fois la taxe HDV déduite. « Rentable dès » : le taux à partir duquel cet item rembourse son coût, si le prix des runes ne bouge pas.</p>
         </div>
       </section>
 
