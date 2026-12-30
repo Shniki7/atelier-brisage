@@ -3,6 +3,7 @@
      profiles/{uid}                 pseudo, serveur, code, createdAt
      profiles/{uid}/data/prix       { p: {idRessource: prix}, m: {idRessource: "AAAA-MM-JJ"}, ph: {idRessource: {"AAAA-MM-JJ": prix}} }
      profiles/{uid}/data/suivi      { items: [{ id, brk, r? }] }
+     profiles/{uid}/data/brisages   { items: [{ _id, d, item, nom, src, q, c (coût d'un item), coef (taux %), r (valeur totale des runes), tx (taxe HDV %) }] }
      profiles/{uid}/data/journal    toutes les séries : items [{_id, item, nom, qte, cout, achat, brisage, runes, vente, encaisse, src, dest,
                                      frais (taxes de mise en vente), lv (valeur en vente), mev [{d,q,p,v,f}], ventes [{d,q,p,k}], fini}]
      (les anciennes versions rangeaient une série par document dans profiles/{uid}/journal : converti automatiquement)
@@ -32,7 +33,7 @@ let open = new Set(), tab = "calc", rfilter = "";
 let gran = lsGet("gran") || "semaine", ggran = lsGet("ggran") || "semaine", demoOn = true, charts = {};
 const pendingPrix = new Set();
 
-function blank() { return { p: {}, prix: {}, maj: {}, ph: {}, rp: {}, rm: {}, rpt: {}, rec: {}, xp: {}, xw: {}, xws: "", pl: [], cfg: { taxe: 2, recolte: "hdv" }, suivi: [], journal: [], loaded: false }; }
+function blank() { return { p: {}, prix: {}, maj: {}, ph: {}, rp: {}, rm: {}, rpt: {}, rec: {}, xp: {}, xw: {}, xws: "", pl: [], cfg: { taxe: 2, recolte: "hdv" }, suivi: [], journal: [], bris: [], loaded: false }; }
 function member(uid) { if (!MEMBERS.has(uid)) MEMBERS.set(uid, blank()); return MEMBERS.get(uid); }
 const isMe = () => VIEW === ME;
 const ro = () => !isMe();
@@ -229,7 +230,7 @@ function startApp(profile) {
       if (d.id === ME) MYPROFILE = { ...MYPROFILE, ...m.p };
       if (first || !m.subscribed) subscribeMember(d.id);
       else if (d.id !== ME && wasPriv !== !!m.p.prive) subPrivate(d.id);   // un membre a changé sa visibilité
-      if (isHidden(d.id)) { m.suivi = []; m.journal = []; }
+      if (isHidden(d.id)) { m.suivi = []; m.journal = []; m.bris = []; }
     });
     if (isHidden(VIEW)) setView(ME);
     for (const uid of [...MEMBERS.keys()]) if (!seen.has(uid) && uid !== ME) MEMBERS.delete(uid);
@@ -271,12 +272,16 @@ const isHidden = uid => uid !== ME && !!MEMBERS.get(uid)?.p?.prive;
 function subPrivate(uid) {
   const m = member(uid), base = db.doc(`profiles/${uid}`);
   (m.unsubP || []).forEach(f => f()); m.unsubP = []; m.legacy = false;
-  if (isHidden(uid)) { m.suivi = []; m.journal = []; return; }
+  if (isHidden(uid)) { m.suivi = []; m.journal = []; m.bris = []; return; }
   const errP = e => { if (e.code === "permission-denied" && uid !== ME) { m.suivi = []; m.journal = []; liveRender(); return; } onErr(e); };
   m.unsubP.push(base.collection("data").doc("suivi").onSnapshot(snap => {
     if (uid === ME && timers.suivi) return; // modification locale en attente d'enregistrement
     if (isHidden(uid)) return;
     const d = snap.data() || {}; m.suivi = (d.items || []).map(x => ({ ...x })); liveRender();
+  }, errP));
+  m.unsubP.push(base.collection("data").doc("brisages").onSnapshot(snap => {
+    if (isHidden(uid)) return;
+    m.bris = ((snap.data() || {}).items || []).map(x => ({ ...x })); m.brisLoaded = true; liveRender();
   }, errP));
   // Journal : un seul document par membre (data/journal) au lieu d'un document par série.
   // À 10 joueurs, relire chaque série de chaque membre à chaque ouverture dépassait le quota gratuit de Firebase en ~3 mois.
@@ -328,6 +333,7 @@ const Store = {
     if (size > 900000) showError("Ton journal approche la taille maximale d'un document Firebase (1 Mo) : exporte une sauvegarde et préviens-moi pour l'archiver.");
     put("journal", { items });
   },
+  saveBris() { return put("brisages", { items: member(ME).bris.map(x => ({ ...x })) }); },
   addJr(e) { if (!isMe()) return; member(ME).journal.push({ _id: db.collection("x").doc().id, ...e }); journalLater(); render(); },
   updJr(id, patch) { if (!isMe()) return; const e = member(ME).journal.find(j => j._id === id); if (!e) return; Object.assign(e, patch); journalLater(); },
   delJr(id) { if (!isMe()) return; const m = member(ME); m.journal = m.journal.filter(j => j._id !== id); if (S === m) S.journal = m.journal; journalLater(); render(); }
@@ -375,13 +381,13 @@ function renderHeader() {
 $("#members").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (!b) return; if (isHidden(b.dataset.view)) { toast("Ce profil est privé"); return; } setView(b.dataset.view); });
 $("#btnBackMe").addEventListener("click", () => setView(ME));
 // onglets de profils (Mes crafts, Résultats) : passer de moi à un copain en un clic
-const PT_TABS = ["hist", "dash"];
+const PT_TABS = ["hist", "dash", "bris"];
 function renderPTabs() {
   const on = PT_TABS.includes(tab) && membersSorted().length > 1;
   $("#pTabs").hidden = !on; $("#roBanner").hidden = isMe() || on;
   const grpOn = tab === "hist" && histGrp;
   if (grpOn) { $("#pageTitle").textContent = "Crafts du groupe"; $("#pageSub").textContent = "Qui vend quoi, et pour combien"; $("#roBanner").hidden = true; }
-  else if (PT_TABS.includes(tab)) { const nm = S.p?.pseudo || "?", t = TITLES[tab]; $("#pageTitle").textContent = isMe() ? t[0] : tab === "hist" ? `Crafts de ${nm}` : `Résultats de ${nm}`; $("#pageSub").textContent = isMe() ? t[1] : `Profil de ${nm}, en lecture seule`; }
+  else if (PT_TABS.includes(tab)) { const nm = S.p?.pseudo || "?", t = TITLES[tab]; $("#pageTitle").textContent = isMe() ? t[0] : `${{ hist: "Crafts", bris: "Brisages" }[tab] || "Résultats"} de ${nm}`; $("#pageSub").textContent = isMe() ? t[1] : `Profil de ${nm}, en lecture seule`; }
   if (!on) return;
   const L = membersSorted().sort(([a], [b]) => (b === ME) - (a === ME));
   $("#pTabs").innerHTML = L.map(([uid, m]) => { const lock = isHidden(uid);
@@ -393,6 +399,7 @@ $("#pTabs").addEventListener("click", e => { const b = e.target.closest("[data-p
 const TITLES = {
   calc: ["Calculer un craft", "L'item → les prix en HDV → combien j'en crafte et ce que je gagne"],
   hist: ["Mes crafts", "Tout ce que tu as crafté, avec la date"],
+  bris: ["Brisages", "Le coût, le taux, les runes obtenues → est-ce que ça valait le coup"],
   prev: ["Prévision", "Plusieurs items à crafter → toutes les ressources à acheter"],
   home: ["Mes kamas", "Ce que j'engage, où je le place, ce que je gagne"],
   dash: ["Résultats", "Ce que tu as vraiment gagné : par jour, semaine, mois, année"],
@@ -410,8 +417,8 @@ function setTab(t) {
   if (typeof renderPTabs === "function" && $("#pTabs")) setTimeout(renderPTabs);
   document.querySelectorAll("nav [data-tab]").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === t));
   if (t === "jr") t = tab = "hist"; // « Mes séries » est fusionné dans « Mes crafts »
-  ["calc", "prev", "hist", "home", "dash", "grp", "cat", "crafts", "res", "jr", "pet"].forEach(x => $("#v-" + x).hidden = x !== t);
-  if (!["calc", "hist"].includes(t)) navMore(true);
+  ["calc", "prev", "hist", "bris", "home", "dash", "grp", "cat", "crafts", "res", "jr", "pet"].forEach(x => $("#v-" + x).hidden = x !== t);
+  if (!["calc", "hist", "bris"].includes(t)) navMore(true);
   if (t === "dash") lsSet("lastDash", today());
   render();
 }
@@ -435,6 +442,7 @@ function render() {
   if (tab === "calc") renderCalc();
   if (tab === "hist") renderCalcHist();
   if (tab === "prev") renderPrev();
+  if (tab === "bris") renderBris();
   if ($("#cPrevN")) $("#cPrevN").textContent = isMe() ? cartGet().filter(l => ITEMS.has(l.id)).length : 0;
   if (tab === "pet") renderPet();
   if (tab === "dash") renderDash();
@@ -922,6 +930,103 @@ function calcTotals() {
   $("#cGo").textContent = block === "pv" ? "Indique d'abord le prix de vente" : block === "prix" ? "Complète d'abord les prix" : "C'est parti : je lance";
   $("#cPv").classList.toggle("need", block === "pv");
 }
+// ----- BRISAGES : je note le coût, le taux et ce que ça a rapporté en runes
+let bSrc = "craft", bId = null;                       // moyen choisi, item reconnu (null : nom libre)
+const bNum = id => { const t = $(id).value.replace(/%/g, ""); return t.trim() ? lotParse(t) : null; };
+function brisCalc(b) {
+  const cost = b.c * b.q, net = b.r * (1 - (b.tx || 0) / 100), ben = net - cost;
+  return { cost, net, ben, roi: cost > 0 ? ben / cost : null, min: net > 0 && b.coef > 0 ? Math.ceil(b.coef * cost / net) : null };
+}
+function brisForm() {
+  const q = Math.max(1, Math.round(bNum("#bQ") || 1));
+  return { nom: $("#bItem").value.trim(), item: bId, src: bSrc, q, c: bNum("#bCost"), coef: bNum("#bCoef"), r: bNum("#bRunes"), tx: Math.round(taxe(member(ME)) * 1000) / 10 };
+}
+function brisResult() {
+  const f = brisForm(), many = f.q > 1;
+  $("#bCostL").textContent = `${bSrc === "craft" ? "Coût de craft" : "Prix d'achat"} (1 item)`;
+  $("#bRunesL").textContent = many ? `Valeur des runes (les ${f.q})` : "Valeur des runes";
+  document.querySelectorAll("[data-bsrc]").forEach(b => b.setAttribute("aria-pressed", b.dataset.bsrc === bSrc));
+  const x = f.c > 0 && f.r != null ? brisCalc(f) : null;
+  $("#bRes").innerHTML = `
+    <div class="tot"><span>Coût total</span><b>${f.c > 0 ? fmt(f.c * f.q) : "–"}</b></div>
+    <div class="tot"><span>Runes, taxe de ${String(f.tx).replace(".", ",")} % déduite</span><b>${f.r != null ? fmt(f.r * (1 - f.tx / 100)) : "–"}</b></div>
+    <div class="tot"><span>Rentable dès</span><b>${x?.min ? `${fmt(x.min)} %` : "–"}</b></div>
+    <div class="tot big ${x ? (x.ben > 0 ? "is-pos" : x.ben < 0 ? "is-neg" : "") : ""}"><span>Bénéfice</span><b style="color:${x ? (x.ben < 0 ? "var(--bad)" : "var(--good)") : "inherit"}">${x ? `${x.ben > 0 ? "+" : ""}${fmt(x.ben)} <small style="display:inline">(${pillTxt(x.roi)})</small>` : "–"}</b></div>`;
+}
+// coût déjà connu (prix des ressources, ou prix d'achat saisi) : proposé, modifiable
+let bAuto = false;
+function brisPrefill() {
+  const el = $("#bCost"); let v = null; $("#bHint").textContent = "";
+  if (bId) { const M = member(ME), s = M.suivi.find(x => x.id === bId) || { id: bId };
+    if (bSrc === "craft") { const c = costOf(s, M); if (!c.miss && c.cost > 0) v = c.cost; } else if (+s.pa > 0) v = +s.pa; }
+  if (el.value.trim() && !bAuto) return;              // je ne remplace pas ce que tu as tapé
+  el.value = v ? lotFmt(Math.round(v)) : ""; bAuto = !!v;
+  if (v) $("#bHint").textContent = bSrc === "craft" ? "Coût repris de « Calculer un craft » avec tes derniers prix. Corrige-le s'il a changé." : "Prix d'achat repris de ta dernière saisie. Corrige-le s'il a changé.";
+}
+function renderBris() {
+  const me = isMe(), L = S.bris.map((b, i) => ({ b, i, x: brisCalc(b) })).sort((a, z) => a.b.d === z.b.d ? z.i - a.i : a.b.d < z.b.d ? 1 : -1);
+  if (me) brisResult();
+  $("#bT").textContent = me ? "Mes brisages" : `Brisages de ${S.p?.pseudo || "?"}`;
+  const tot = L.reduce((a, l) => a + l.x.ben, 0), ok = L.filter(l => l.x.ben > 0).length;
+  $("#bSub").innerHTML = L.length ? `${ok} rentable${ok > 1 ? "s" : ""} sur ${L.length} · bénéfice total <b class="${tot < 0 ? "neg" : "pos"}">${tot > 0 ? "+" : ""}${fmt(tot)}</b>` : "";
+  $("#bHead").innerHTML = `<tr><th class="l">Date</th><th class="l">Item</th><th>Qté</th><th>Taux</th><th>Coût</th><th>Runes</th><th>Bénéfice</th><th>Rentable dès</th>${me ? '<th><span class="sr-only">Supprimer</span></th>' : ""}</tr>`;
+  $("#bList").innerHTML = L.length ? L.map(({ b, x }) => `<tr>
+    <td class="l m">${fdate(b.d)}</td>
+    <td class="l">${me ? `<button type="button" class="linkish" data-bre="${esc(b._id)}" title="Reprendre cet item dans le formulaire"><b>${esc(b.nom)}</b></button>` : `<b>${esc(b.nom)}</b>`}<small class="note" style="display:block">${b.src === "achat" ? "Acheté" : "Crafté"}</small></td>
+    <td class="m">${fmt(b.q)}</td><td class="m">${(+b.coef).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</td>
+    <td class="m">${fmt(x.cost)}</td><td class="m">${fmt(x.net)}</td>
+    <td class="m ben ${x.ben < 0 ? "neg" : x.ben > 0 ? "pos" : ""}">${x.ben > 0 ? "+" : ""}${fmt(x.ben)}<small>${pillTxt(x.roi)}</small></td>
+    <td class="m">${x.min ? `${fmt(x.min)} %` : "–"}</td>
+    ${me ? `<td><button type="button" class="delx" data-bdel="${esc(b._id)}" title="Supprimer cette ligne" aria-label="Supprimer ${esc(b.nom)}">×</button></td>` : ""}</tr>`).join("")
+    : `<tr><td class="l note" colspan="9">${me ? "Rien pour l'instant : note ton premier brisage juste au-dessus." : "Aucun brisage noté."}</td></tr>`;
+}
+// en changeant d'item, le coût de l'item précédent ne doit pas rester
+let bPrev = null;
+function brisPick(id) { if (bPrev && bPrev !== id) bAuto = true; bPrev = bId = id; $("#bItem").value = ITEMS.get(id).n; $("#bResults").hidden = true; brisPrefill(); brisResult(); (bAuto ? $("#bCoef") : $("#bCost")).focus(); }
+$("#bForm").addEventListener("input", e => {
+  $("#bErr").textContent = "";
+  if (e.target.id === "bCost") { bAuto = false; $("#bHint").textContent = ""; }
+  if (e.target.id === "bItem") {
+    const f = norm(e.target.value.trim()), box = $("#bResults"); bId = D.items.find(it => it.nn === f)?.id ?? null;
+    if (f.length < 2) box.hidden = true; else {
+      const toks = f.split(/\s+/), H = D.items.filter(it => toks.every(t => it.nt.includes(t))).slice(0, 14);
+      box.innerHTML = H.map((it, i) => `<li data-bpick="${it.id}" class="${i ? "" : "hl"}"><span>${esc(it.n)}</span><small>Niv. ${it.l} · ${esc(D.types[it.t] || "")}</small></li>`).join("");
+      box.hidden = !H.length;                         // item non craftable : le nom tapé est gardé tel quel
+    }
+  }
+  brisResult();
+});
+$("#bItem").addEventListener("keydown", e => {
+  const box = $("#bResults"), li = [...box.querySelectorAll("[data-bpick]")]; if (box.hidden || !li.length) return;
+  let h = li.findIndex(x => x.classList.contains("hl"));
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); h = (h + (e.key === "ArrowDown" ? 1 : li.length - 1)) % li.length; li.forEach((x, i) => x.classList.toggle("hl", i === h)); }
+  if (e.key === "Enter") { e.preventDefault(); brisPick(+li[Math.max(0, h)].dataset.bpick); }
+  if (e.key === "Escape") box.hidden = true;
+});
+$("#bResults").addEventListener("mousedown", e => { const li = e.target.closest("[data-bpick]"); if (li) { e.preventDefault(); brisPick(+li.dataset.bpick); } });
+$("#bItem").addEventListener("focus", e => { const t = e.target; setTimeout(() => { if (t !== typing) t.select(); }, 0); });
+$("#bItem").addEventListener("blur", () => setTimeout(() => $("#bResults").hidden = true, 120));
+$("#bForm").addEventListener("click", e => { const b = e.target.closest("[data-bsrc]"); if (!b) return; bSrc = b.dataset.bsrc; brisPrefill(); brisResult(); });
+$("#bForm").addEventListener("submit", e => {
+  e.preventDefault(); if (!isMe()) return;
+  const f = brisForm(), bad = !f.nom ? ["#bItem", "Indique l'item brisé."] : !(f.c > 0) ? ["#bCost", "Indique ce que l'item t'a coûté."] : !(f.coef > 0) ? ["#bCoef", "Indique le taux de brisage."] : f.r == null ? ["#bRunes", "Indique la valeur des runes obtenues."] : null;
+  if (bad) { $("#bErr").textContent = bad[1]; $(bad[0]).focus(); return; }
+  const m = member(ME); if (!m.brisLoaded) { $("#bErr").textContent = "Tes brisages ne sont pas encore chargés : réessaie dans un instant."; return; }
+  m.bris.push({ _id: db.collection("x").doc().id, d: today(), ...f });
+  if (!Store.saveBris()) { m.bris.pop(); return; }
+  const x = brisCalc(f); toast(`Brisage enregistré : ${x.ben > 0 ? "+" : ""}${fmt(x.ben)}`);
+  $("#bCoef").value = ""; $("#bRunes").value = ""; render(); $("#bCoef").focus();
+});
+$("#bList").addEventListener("click", e => {
+  if (!isMe()) return; const m = member(ME);
+  const r = e.target.closest("[data-bre]");
+  if (r) { const b = m.bris.find(x => x._id === r.dataset.bre); if (!b) return; bSrc = b.src; bPrev = bId = b.item; $("#bItem").value = b.nom; $("#bQ").value = b.q; $("#bCost").value = lotFmt(b.c); bAuto = false; $("#bHint").textContent = ""; $("#bErr").textContent = ""; $("#bCoef").value = ""; $("#bRunes").value = ""; brisResult(); $("#bForm").scrollIntoView({ block: "center" }); $("#bCoef").focus(); return; }
+  const d = e.target.closest("[data-bdel]"); if (!d) return;
+  if (d.dataset.armed) { m.bris = m.bris.filter(x => x._id !== d.dataset.bdel); Store.saveBris(); render(); toast("Brisage supprimé"); return; }
+  d.dataset.armed = "1"; d.textContent = "Supprimer ?"; d.classList.add("armed");
+  setTimeout(() => { if (d.isConnected) { delete d.dataset.armed; d.textContent = "×"; d.classList.remove("armed"); } }, 3000);
+});
+
 // ----- PRÉVISION : la liste des items que je compte crafter (même liste que le panier), et le total des ressources
 const PV_CHK = "pvChk";
 const pvChk = () => { try { return JSON.parse(lsGet(PV_CHK) || "{}"); } catch (e) { return {}; } };
@@ -1633,7 +1738,7 @@ $("#btnData").addEventListener("click", () => { $("#dataPanel").hidden = !$("#da
 $("#btnDataClose").addEventListener("click", () => { $("#dataPanel").hidden = true; });
 $("#btnExport").addEventListener("click", () => {
   const me = member(ME);
-  const data = { format: "atelier-brisage", version: 1, exporte: new Date().toISOString(), pseudo: MYPROFILE.pseudo, suivi: me.suivi, prix: { p: me.prix, m: me.maj, rp: me.rp, rm: me.rm, rpt: me.rpt, r: me.rec, cfg: me.cfg }, journal: me.journal.map(({ _id, ...e }) => e) };
+  const data = { format: "atelier-brisage", version: 1, exporte: new Date().toISOString(), pseudo: MYPROFILE.pseudo, suivi: me.suivi, prix: { p: me.prix, m: me.maj, rp: me.rp, rm: me.rm, rpt: me.rpt, r: me.rec, cfg: me.cfg }, journal: me.journal.map(({ _id, ...e }) => e), brisages: me.bris };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
   a.download = `atelier-brisage-${MYPROFILE.pseudo}-${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
   toast("Fichier exporté");
@@ -1653,6 +1758,7 @@ async function importData(d) {
     Store.saveSuivi(); Store.savePrix();
     for (const j of d.journal || []) { const { _id, ...x } = j; me.journal.push({ _id: db.collection("x").doc().id, ...x }); nj++; }
     if (nj) Store.saveJournal();
+    const nb = (d.brisages || []).filter(b => !me.bris.some(x => x._id === b._id)); if (nb.length) { me.bris.push(...nb.map(b => ({ ...b }))); Store.saveBris(); }
     VIEW = wasView; S = member(VIEW); render();
     toast(`Import terminé : ${ni} item(s), ${nj} série(s)`);
 }
@@ -1884,8 +1990,8 @@ $("#btnReset").addEventListener("click", async () => {
     // anciennes séries rangées une par une (versions précédentes) : on les supprime aussi
     const old = await db.collection(`profiles/${ME}/journal`).get(), ids = old.docs.map(d => d.id);
     for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.delete(db.doc(`profiles/${ME}/journal/${id}`))); await b.commit(); }
-    Object.assign(me, { prix: {}, maj: {}, ph: {}, rp: {}, rm: {}, rpt: {}, rec: {}, xp: {}, xw: {}, xws: "", pl: [], suivi: [], journal: [] });
-    const wasView = VIEW; VIEW = ME; S = me; pendingPrix.clear(); Store.savePrix(); Store.saveSuivi(); Store.saveJournal(); cartSet([]); VIEW = wasView; S = member(VIEW);
+    Object.assign(me, { prix: {}, maj: {}, ph: {}, rp: {}, rm: {}, rpt: {}, rec: {}, xp: {}, xw: {}, xws: "", pl: [], suivi: [], journal: [], bris: [] });
+    const wasView = VIEW; VIEW = ME; S = me; pendingPrix.clear(); Store.savePrix(); Store.saveSuivi(); Store.saveJournal(); Store.saveBris(); cartSet([]); VIEW = wasView; S = member(VIEW);
     Object.keys(frozen).forEach(x => delete frozen[x]);
     $("#resetTxt").value = ""; $("#dataPanel").hidden = true; render(); toast("Tout est vidé : page vierge");
   } catch (x) { console.error(x); toast("Échec de la remise à zéro"); }
