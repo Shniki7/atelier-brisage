@@ -177,7 +177,7 @@ details summary:hover{color:var(--fg)}
 .stack{display:grid;gap:18px}
 
 /* ---------- tableaux ---------- */
-.tbl-wrap{overflow-x:auto;margin:0 -20px;padding:0 20px}
+.tbl-wrap{position:relative;overflow-x:auto;margin:0 -20px;padding:0 20px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:600}
 th.l,td.l{text-align:left}
@@ -643,6 +643,16 @@ tr:hover .delx{opacity:1}.delx:hover{color:var(--bad);background:var(--bad-soft)
 .grp-av{background:var(--fg-2,#475569);color:#fff}
 #cGo.wait{background:var(--surface-2);color:var(--fg);border:1px dashed var(--line-2);box-shadow:none}
 #cPv.need{border-color:var(--warn);background:var(--warn-soft)}
+
+/* Brisages */
+#v-bris{max-width:1180px}
+.b-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:end}
+.b-row .field{grid-column:span 3}.b-row .b-item{grid-column:span 6}
+.b-row .search{max-width:none;min-width:0}.b-row input{width:100%}.b-row .seg{justify-self:start}
+.t-bris{min-width:820px}
+#bHint:empty{display:none}
+.ro #bForm{display:none}
+@media (max-width:760px){.b-row .field{grid-column:span 6}.b-row .b-item{grid-column:1/-1}}
 
 /* Prévision */
 #v-prev{max-width:1180px}
